@@ -351,13 +351,13 @@
          d="m 225.94687,211.02998 c 0,0 -32.6273,-2.46523 -46.72494,-3.72921 6.74212,-6.96749 48.04114,-3.50986 48.04114,-3.50986 z"
          id="path3"
          sodipodi:nodetypes="cccc"
-         inkscape:label="Right Brow" />
+         inkscape:label="Right Brow [Move {y: browR; rangeY: -9}] [Rotate {param: browR; range: 6; pivot: center}]" />
       <path
          style="fill:#000000;fill-opacity:1;stroke:none;stroke-width:1.573;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none;stroke-dashoffset:0;stroke-opacity:1;paint-order:stroke fill markers"
          d="m 286.53813,211.02998 c 0,0 32.6273,-2.46523 46.72494,-3.72921 -6.74212,-6.96749 -48.04114,-3.50986 -48.04114,-3.50986 z"
          id="path8"
          sodipodi:nodetypes="cccc"
-         inkscape:label="Left brow" />
+         inkscape:label="Left brow [Move {y: browL; rangeY: -9}] [Rotate {param: browL; range: -6; pivot: center}]" />
     </g>
     <!-- Front Bangs / Hair with Parallax, Sway & Spring Physics -->
     <g
@@ -389,7 +389,7 @@
        d="m 255.78063,258.41302 c -29.39503,26.76264 2.63239,28.07883 2.63239,28.07883"
        id="path1"
        sodipodi:nodetypes="cc"
-       inkscape:label=" Nose" />
+       inkscape:label=" Nose [Dist {factor: 0.13}]" />
     <!-- Side Braid Chain Rig (3 Segments) -->
     <g
        id="braid_seg_1"

@@ -908,7 +908,7 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
         else if (isAmbient) b._partRole = 'other';
         else if ((hasDist && !isHairLike) || isNose) {
           b._partRole = 'face_dist';
-          b._isNose = Boolean(b.el.querySelector('[id*="Nose" i], [id*="nose" i], [inkscape\\:label*="Nose" i], [data-name*="Nose" i]'));
+          b._isNose = Boolean(/\bnose\b/i.test((b.id || '') + ' ' + (b.label || '')) || b.el.querySelector('[id*="Nose" i], [id*="nose" i], [inkscape\\:label*="Nose" i], [data-name*="Nose" i]'));
           b.el.querySelectorAll('[id*="Nostril" i], [id*="nostril" i]').forEach(nEl => {
             if (bList.some(ex => ex.el === nEl)) return;
             try {

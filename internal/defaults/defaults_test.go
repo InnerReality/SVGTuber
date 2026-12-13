@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mrpoundsign/SVGTuber/internal/defaults"
@@ -12,6 +13,42 @@ import (
 	"github.com/mrpoundsign/SVGTuber/internal/server"
 	"github.com/mrpoundsign/SVGTuber/internal/svg"
 )
+
+func TestClassicAvatarBrowsAndNoseAreRigged(t *testing.T) {
+	raw, err := defaults.ReadAvatar("classic_avatar.svg")
+	if err != nil {
+		t.Fatalf("ReadAvatar: %v", err)
+	}
+	rigDef, err := rig.DefaultParser.Parse(raw)
+	if err != nil {
+		t.Fatalf("Parse classic rig: %v", err)
+	}
+
+	var browL, browR, nose bool
+	for _, el := range rigDef.Elements {
+		label := el.Label
+		for _, d := range el.Directives {
+			typ := d.Type
+			params := d.Params
+			switch {
+			case typ == "Move" && params["y"] == "browL":
+				browL = true
+			case typ == "Move" && params["y"] == "browR":
+				browR = true
+			case typ == "Dist":
+				if strings.Contains(strings.ToLower(label), "nose") {
+					nose = true
+				}
+			}
+		}
+	}
+	if !browL || !browR {
+		t.Errorf("expected classic avatar brows rigged to browL/browR, got browL=%v browR=%v", browL, browR)
+	}
+	if !nose {
+		t.Errorf("expected classic avatar nose rigged with [Dist] parallax")
+	}
+}
 
 func TestEmbeddedAvatarsAndAccessories(t *testing.T) {
 	avatars, err := defaults.ListAvatars()

@@ -718,8 +718,11 @@ export function classifyRigBindings25D(
       b._partRole = "face_dist";
       b._scaleCy = b.cy;
       // Detect a nose so it can horizontally mirror (flip left-right) as the head yaws,
-      // keeping its asymmetric shading on the lit side of the turn.
+      // keeping its asymmetric shading on the lit side of the turn. Check the element's own
+      // id/label too, so a single-path nose (no child Nose_* nodes) still flips.
+      const ownNoseMeta = `${b.id || ""} ${b.label || ""}`;
       b._isNose = Boolean(
+        /\bnose\b/i.test(ownNoseMeta) ||
         b.el.querySelector('[id*="Nose" i], [id*="nose" i], [inkscape\\:label*="Nose" i], [data-name*="Nose" i]')
       );
       // Also auto-bind any unbound Nostril sub-elements inside this snout group for 3D muzzle curvature

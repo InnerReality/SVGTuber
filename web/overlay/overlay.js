@@ -588,8 +588,9 @@ function classifyRigBindings25D(svg, bindings, fallbackCenter) {
     } else if (hasDist && !isHairLike || isNoseOrSnout) {
       b._partRole = "face_dist";
       b._scaleCy = b.cy;
+      const ownNoseMeta = `${b.id || ""} ${b.label || ""}`;
       b._isNose = Boolean(
-        b.el.querySelector('[id*="Nose" i], [id*="nose" i], [inkscape\\:label*="Nose" i], [data-name*="Nose" i]')
+        /\bnose\b/i.test(ownNoseMeta) || b.el.querySelector('[id*="Nose" i], [id*="nose" i], [inkscape\\:label*="Nose" i], [data-name*="Nose" i]')
       );
       const nostrils = b.el.querySelectorAll('[id*="Nostril" i], [id*="nostril" i]');
       nostrils.forEach((nEl) => {
