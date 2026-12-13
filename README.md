@@ -5,7 +5,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/mrpoundsign/SVGTuber?include_prereleases&label=release)](https://github.com/mrpoundsign/SVGTuber/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
-> **Forked from [MrPoundSign](https://github.com/mrpoundsign/SVGTuber)**
+> **Forked from [mrpoundsign](https://github.com/mrpoundsign/SVGTuber)**: I added few changes to the original to suit my facial proportions and tracking needs
 
 SVGTuber brings multi-layer vector avatars created in **Inkscape** directly into **OBS Studio** with live webcam face tracking, microphone lipsync, and instantaneous hot-reloading.
 
