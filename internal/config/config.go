@@ -71,6 +71,7 @@ type TrackingSettings struct {
 	SmileThreshold         float64            `json:"smileThreshold"`         // Smile trigger threshold (default: 0.50)
 	EnableSmile            bool               `json:"enableSmile"`            // Enable smile expression tracking (default: true)
 	FrownThreshold         float64            `json:"frownThreshold"`         // Frown trigger threshold (default: 0.40)
+	TongueThreshold        float64            `json:"tongueThreshold"`        // Tongue-out trigger threshold (default: 0.35)
 	PuckerPuffThreshold    float64            `json:"puckerPuffThreshold"`    // Deadzone taring resting pucker/puff noise to zero (default: 0.12)
 	EyeGazeGain            float64            `json:"eyeGazeGain"`            // Multiplier on pupil gaze range (default: 1.0)
 	GazeDeadzone           float64            `json:"gazeDeadzone"`           // Deadzone to suppress lens-glare iris jitter (default: 0.03)
@@ -157,6 +158,7 @@ func DefaultSettings() Settings {
 			SmileThreshold:         0.50,
 			EnableSmile:            true,
 			FrownThreshold:         0.40,
+			TongueThreshold:        0.35,
 			PuckerPuffThreshold:    0.12,
 			EyeGazeGain:            1.0,
 			GazeDeadzone:           0.03,
@@ -750,6 +752,9 @@ func (m *Manager) Load() error {
 	}
 	if s.Tracking.FrownThreshold <= 0 {
 		s.Tracking.FrownThreshold = 0.40
+	}
+	if s.Tracking.TongueThreshold <= 0 {
+		s.Tracking.TongueThreshold = 0.35
 	}
 	if s.Tracking.EyeGazeGain <= 0 {
 		s.Tracking.EyeGazeGain = 1.0

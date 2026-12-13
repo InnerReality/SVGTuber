@@ -298,7 +298,8 @@ export interface RGBSample {
  * gap with bright pink/red tissue.
  */
 export function evaluateOpticalTongue(
-  cavity: RGBSample,
+  lowerLip: RGBSample,
+  upperLip: RGBSample,
   skin: RGBSample,
   mouthGapRatio: number,
   jawOpen: number
@@ -308,26 +309,27 @@ export function evaluateOpticalTongue(
     return 0;
   }
 
-  const cavityLuma = 0.299 * cavity.r + 0.587 * cavity.g + 0.114 * cavity.b;
-  const skinLuma = Math.max(20, 0.299 * skin.r + 0.587 * skin.g + 0.114 * skin.b);
+  const lum = (c: RGBSample) => 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
+  const redGreen = (c: RGBSample) => (c.r - c.g) / Math.max(30, c.r + c.g);
 
-  // Dark oral cavity shadow check: an open mouth without a protruding tongue is dark inside
-  const lumaRatio = cavityLuma / skinLuma;
-  if (lumaRatio < 0.46) {
+  const lowerLuma = lum(lowerLip);
+  const upperLuma = Math.max(20, lum(upperLip));
+  const skinLuma = Math.max(20, lum(skin));
+
+  // A resting tongue sits BEHIND the lower lip, so the lower-lip patch stays lip-coloured.
+  // Only a protruding tongue covers it, making it pinker than the upper lip AND the skin.
+  const pinkVsUpper = redGreen(lowerLip) - redGreen(upperLip);
+  const pinkVsSkin = redGreen(lowerLip) - redGreen(skin);
+  if (pinkVsUpper < 0.06 || pinkVsSkin < 0.04) {
     return 0;
   }
 
-  // Pink/red chroma of the tongue vs surrounding skin
-  const cavityRedGreen = (cavity.r - cavity.g) / Math.max(30, cavity.r + cavity.g);
-  const skinRedGreen = (skin.r - skin.g) / Math.max(30, skin.r + skin.g);
-  const cavityRedBlue = (cavity.r - cavity.b) / Math.max(30, cavity.r + cavity.b);
-
-  if (cavity.r < 65 || cavityRedGreen < 0.08 || cavityRedBlue < 0.06) {
+  // Reject a dark oral cavity (mouth open, no tongue) that happens to read reddish.
+  if (lowerLuma < upperLuma * 0.55 || lowerLuma < skinLuma * 0.45) {
     return 0;
   }
 
-  // Tongue tissue is typically pinker/redder than cheek/chin skin OR bright pink filling the open mouth gap
-  const pinkBoost = Math.max(0, cavityRedGreen - skinRedGreen * 0.82);
-  const rawScore = ((lumaRatio - 0.44) * 1.4 + pinkBoost * 4.5) * Math.min(1.0, (effectiveOpen - 0.08) / 0.18);
+  const openRamp = Math.min(1, (effectiveOpen - 0.08) / 0.18);
+  const rawScore = (pinkVsUpper * 5.5 + pinkVsSkin * 2.0) * openRamp;
   return Math.max(0, Math.min(1, rawScore));
 }

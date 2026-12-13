@@ -309,9 +309,14 @@ func extractRawFrown(bs map[string]float64, wL, wR, rawSmile, puckerExcess float
 	// MediaPipe's mouthFrownLeft/Right has a low raw ceiling (~0.15-0.30) on RGB webcams,
 	// whereas pouting/frowning strongly activates mouthShrugLower + mouthRollLower.
 	// Gate by non-smile, non-pucker, and closed/semi-closed jaw so speaking or smiling never triggers frown.
-	nonSmileGate := math.Max(0.0, 1.0-rawSmile*2.5) * math.Max(0.0, 1.0-puckerExcess*1.8) * math.Max(0.0, 1.0-bs["jawOpen"]*2.2)
+	// The jaw gate ramps in only once the mouth is clearly open (>0.25), so a slightly-open resting
+	// mouth still reads frowns; it fully suppresses by ~0.60 jaw open.
+	jawGate := math.Max(0.0, math.Min(1.0, 1.0-math.Max(0.0, bs["jawOpen"]-0.25)/0.35))
+	nonSmileGate := math.Max(0.0, 1.0-rawSmile*2.5) * math.Max(0.0, 1.0-puckerExcess*1.8) * jawGate
 	shrugPout := (bs["mouthShrugLower"]*0.55 + bs["mouthRollLower"]*0.25) * nonSmileGate
-	combined := math.Max(bsFrown, math.Max(geoFrown*0.80, shrugPout))
+	// Opening the jaw drops the mouth corners, which spikes both mouthFrown and geoFrown.
+	// Gate those by jaw too so an open mouth never reads as a frown.
+	combined := math.Max(bsFrown*jawGate, math.Max(geoFrown*0.80*jawGate, shrugPout))
 	return math.Max(0.0, math.Min(1.0, combined))
 }
 
@@ -603,6 +608,11 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 		frownThresh = 0.40
 	}
 
+	tongueThresh := ts.TongueThreshold
+	if tongueThresh <= 0 {
+		tongueThresh = 0.35
+	}
+
 	poseSmoothing := ts.PoseSmoothing
 	if poseSmoothing <= 0 || math.IsNaN(poseSmoothing) {
 		poseSmoothing = 1.0
@@ -730,6 +740,7 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 			BlinkMaxHeadYaw:        maxYawDeg,
 			SmileThreshold:         ts.SmileThreshold,
 			FrownThreshold:         frownThresh,
+			TongueThreshold:        tongueThresh,
 			AudioVolume:            audioVolume,
 			AudioPitch:             filtAudioPitch,
 			Viseme:                 rawViseme,
@@ -802,6 +813,7 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 			BlinkMaxHeadYaw:        maxYawDeg,
 			SmileThreshold:         ts.SmileThreshold,
 			FrownThreshold:         frownThresh,
+			TongueThreshold:        tongueThresh,
 			AudioVolume:            audioVolume,
 			BounceAmount:           bounceAmount,
 			PoseSmoothing:          poseSmoothing,
@@ -1074,6 +1086,7 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 		BlinkMaxHeadYaw:        maxYawDeg,
 		SmileThreshold:         ts.SmileThreshold,
 		FrownThreshold:         frownThresh,
+		TongueThreshold:        tongueThresh,
 		AudioVolume:            audioVolume,
 		AudioPitch:             filtAudioPitch,
 		Viseme:                 rawViseme,
@@ -1099,7 +1112,7 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 		IsSmiling:              filtSmile >= ts.SmileThreshold,
 		IsCheekPuff:            filtCheekPuff >= 0.35,
 		IsMouthPucker:          filtMouthPucker >= 0.35,
-		IsTongueOut:            filtTongueOut >= 0.35,
+		IsTongueOut:            filtTongueOut >= tongueThresh,
 		IsFrowning:             filtFrown >= frownThresh,
 		IsSneering:             filtNoseSneer >= 0.35,
 		Expressions:            activeExprs,

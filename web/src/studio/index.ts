@@ -158,9 +158,12 @@ const valSmile = document.getElementById("val-smile") as HTMLElement | null;
 const smileThresholdMarker = document.getElementById("smile-threshold-marker") as HTMLElement | null;
 const gaugePuckerPuff = document.getElementById("gauge-pucker-puff") as HTMLElement | null;
 const valPuckerPuff = document.getElementById("val-pucker-puff") as HTMLElement | null;
-const gaugeFrownTongue = document.getElementById("gauge-frown-tongue") as HTMLElement | null;
-const valFrownTongue = document.getElementById("val-frown-tongue") as HTMLElement | null;
+const gaugeFrown = document.getElementById("gauge-frown") as HTMLElement | null;
+const valFrown = document.getElementById("val-frown") as HTMLElement | null;
 const frownThresholdMarker = document.getElementById("frown-threshold-marker") as HTMLElement | null;
+const gaugeTongue = document.getElementById("gauge-tongue") as HTMLElement | null;
+const valTongue = document.getElementById("val-tongue") as HTMLElement | null;
+const tongueThresholdMarker = document.getElementById("tongue-threshold-marker") as HTMLElement | null;
 
 // Settings Sliders & Inputs
 const sliderMouthGain = document.getElementById("slider-mouth-gain") as HTMLInputElement | null;
@@ -168,6 +171,7 @@ const sliderMouthThreshold = document.getElementById("slider-mouth-threshold") a
 const checkboxEnableSmile = (document.getElementById("checkbox-enable-smile") || document.getElementById("check-enable-smile")) as HTMLInputElement | null;
 const sliderSmileThreshold = document.getElementById("slider-smile-threshold") as HTMLInputElement | null;
 const sliderFrownThreshold = document.getElementById("slider-frown-threshold") as HTMLInputElement | null;
+const sliderTongueThreshold = document.getElementById("slider-tongue-threshold") as HTMLInputElement | null;
 const sliderPuckerPuffThreshold = document.getElementById("slider-pucker-puff-threshold") as HTMLInputElement | null;
 const checkboxWinkIsBlink = (document.getElementById("checkbox-wink-is-blink") || document.getElementById("check-wink-is-blink")) as HTMLInputElement | null;
 const checkboxStabilizeBlink = document.getElementById("checkbox-stabilize-blink") as HTMLInputElement | null;
@@ -218,6 +222,7 @@ const valMouthGain = document.getElementById("val-mouth-gain") as HTMLElement | 
 const valMouthThreshold = document.getElementById("val-mouth-threshold") as HTMLElement | null;
 const valSmileThreshold = document.getElementById("val-smile-threshold") as HTMLElement | null;
 const valFrownThreshold = document.getElementById("val-frown-threshold") as HTMLElement | null;
+const valTongueThreshold = document.getElementById("val-tongue-threshold") as HTMLElement | null;
 const valPuckerPuffThreshold = document.getElementById("val-pucker-puff-threshold") as HTMLElement | null;
 const valBlinkThresholdL = document.getElementById("val-blink-threshold-l") as HTMLElement | null;
 const valBlinkThresholdR = document.getElementById("val-blink-threshold-r") as HTMLElement | null;
@@ -1409,8 +1414,8 @@ function sampleOpticalTongueFromVideo(
   }
   if (!tongueSampleCanvas) {
     tongueSampleCanvas = document.createElement("canvas");
-    tongueSampleCanvas.width = 4;
-    tongueSampleCanvas.height = 4;
+    tongueSampleCanvas.width = 6;
+    tongueSampleCanvas.height = 2;
     tongueSampleCtx = tongueSampleCanvas.getContext("2d", { willReadFrequently: true });
   }
   if (!tongueSampleCtx) return 0;
@@ -1418,46 +1423,50 @@ function sampleOpticalTongueFromVideo(
   try {
     const upperInner = landmarks[13];
     const lowerInner = landmarks[14];
+    const upperOuter = landmarks[0];
     const lowerOuter = landmarks[17];
     const cheekL = landmarks[50];
     const cheekR = landmarks[280];
 
-    // Oral cavity / protruding tongue center sits between upper inner lip (#13) and lower lip (#14/#17)
-    const cavX = Math.max(2, Math.min(vw - 4, Math.round(((upperInner.x + lowerInner.x) * 0.5) * vw)));
-    const cavY = Math.max(
-      2,
-      Math.min(vh - 4, Math.round((upperInner.y * 0.35 + lowerInner.y * 0.40 + lowerOuter.y * 0.25) * vh))
-    );
-    tongueSampleCtx.drawImage(vid, cavX - 2, cavY - 2, 4, 4, 0, 0, 2, 2);
+    // Sample the LOWER-LIP midpoint (between inner #14 and outer #17 lip). A resting
+    // tongue sits behind the lower lip, so this patch stays lip-coloured; only a
+    // protruding tongue covers it. The upper lip (#13..#0) is the lip-colour reference.
+    const lowX = Math.round(((lowerInner.x + lowerOuter.x) * 0.5) * vw);
+    const lowY = Math.round(((lowerInner.y + lowerOuter.y) * 0.5) * vh);
+    const upX = Math.round(((upperInner.x + upperOuter.x) * 0.5) * vw);
+    const upY = Math.round(((upperInner.y + upperOuter.y) * 0.5) * vh);
+    const skinX = Math.round(((cheekL.x + cheekR.x) * 0.5) * vw);
+    const skinY = Math.round(((cheekL.y + cheekR.y) * 0.5) * vh);
 
-    const skinX = Math.max(2, Math.min(vw - 4, Math.round(((cheekL.x + cheekR.x) * 0.5) * vw)));
-    const skinY = Math.max(2, Math.min(vh - 4, Math.round(((cheekL.y + cheekR.y) * 0.5) * vh)));
-    tongueSampleCtx.drawImage(vid, skinX - 2, skinY - 2, 4, 4, 2, 0, 2, 2);
+    const clampX = (x: number) => Math.max(2, Math.min(vw - 4, x));
+    const clampY = (y: number) => Math.max(2, Math.min(vh - 4, y));
 
-    const data = tongueSampleCtx.getImageData(0, 0, 4, 2).data;
-    // Average 2x2 cavity pixels (cols 0..1) and 2x2 skin pixels (cols 2..3)
-    const cav = { r: 0, g: 0, b: 0 };
-    const skin = { r: 0, g: 0, b: 0 };
-    for (let y = 0; y < 2; y++) {
-      for (let x = 0; x < 2; x++) {
-        const ci = (y * 4 + x) * 4;
-        cav.r += data[ci];
-        cav.g += data[ci + 1];
-        cav.b += data[ci + 2];
-        const si = (y * 4 + (x + 2)) * 4;
-        skin.r += data[si];
-        skin.g += data[si + 1];
-        skin.b += data[si + 2];
+    tongueSampleCtx.drawImage(vid, clampX(lowX) - 2, clampY(lowY) - 2, 4, 4, 0, 0, 2, 2);
+    tongueSampleCtx.drawImage(vid, clampX(upX) - 2, clampY(upY) - 2, 4, 4, 2, 0, 2, 2);
+    tongueSampleCtx.drawImage(vid, clampX(skinX) - 2, clampY(skinY) - 2, 4, 4, 4, 0, 2, 2);
+
+    const data = tongueSampleCtx.getImageData(0, 0, 6, 2).data;
+    const avgRegion = (colBase: number) => {
+      const c = { r: 0, g: 0, b: 0 };
+      for (let y = 0; y < 2; y++) {
+        for (let x = 0; x < 2; x++) {
+          const i = (y * 6 + (x + colBase)) * 4;
+          c.r += data[i];
+          c.g += data[i + 1];
+          c.b += data[i + 2];
+        }
       }
-    }
-    cav.r /= 4;
-    cav.g /= 4;
-    cav.b /= 4;
-    skin.r /= 4;
-    skin.g /= 4;
-    skin.b /= 4;
+      c.r /= 4;
+      c.g /= 4;
+      c.b /= 4;
+      return c;
+    };
 
-    return evaluateOpticalTongue(cav, skin, mouthGapRatio, jawOpen);
+    const lowerLip = avgRegion(0);
+    const upperLip = avgRegion(2);
+    const skin = avgRegion(4);
+
+    return evaluateOpticalTongue(lowerLip, upperLip, skin, mouthGapRatio, jawOpen);
   } catch {
     return 0;
   }
@@ -1735,9 +1744,10 @@ function updateTrackingGauges(pose: any, blendshapes: Record<string, number>) {
   const frownDenom = Math.max(0.1, 1 - frownBase);
   const frown = Math.max(0, Math.min(1, (Math.max(0, frownRaw - frownBase) / frownDenom) * 2.0));
   const tongue = Math.max(0, Math.min(1, blendshapes.tongueOut || 0));
-  const frownTongue = Math.max(frown, tongue);
-  if (valFrownTongue) valFrownTongue.textContent = `${Math.round(frownTongue * 100)}%`;
-  if (gaugeFrownTongue) gaugeFrownTongue.style.width = `${Math.min(100, Math.round(frownTongue * 100))}%`;
+  if (valFrown) valFrown.textContent = `${Math.round(frown * 100)}%`;
+  if (gaugeFrown) gaugeFrown.style.width = `${Math.min(100, Math.round(frown * 100))}%`;
+  if (valTongue) valTongue.textContent = `${Math.round(tongue * 100)}%`;
+  if (gaugeTongue) gaugeTongue.style.width = `${Math.min(100, Math.round(tongue * 100))}%`;
 }
 
 function resetTrackingGauges() {
@@ -1759,8 +1769,10 @@ function resetTrackingGauges() {
   if (gaugeSmile) gaugeSmile.style.width = "0%";
   if (valPuckerPuff) valPuckerPuff.textContent = "0%";
   if (gaugePuckerPuff) gaugePuckerPuff.style.width = "0%";
-  if (valFrownTongue) valFrownTongue.textContent = "0%";
-  if (gaugeFrownTongue) gaugeFrownTongue.style.width = "0%";
+  if (valFrown) valFrown.textContent = "0%";
+  if (gaugeFrown) gaugeFrown.style.width = "0%";
+  if (valTongue) valTongue.textContent = "0%";
+  if (gaugeTongue) gaugeTongue.style.width = "0%";
 }
 
 function sendTrackingLoss(audioState?: AudioState | null) {
@@ -1907,6 +1919,8 @@ function syncSettingsToUI(s: SettingsPayload | null) {
     if (sliderSmileThreshold) sliderSmileThreshold.value = String(t.smileThreshold || 0.5);
     if (sliderFrownThreshold)
       sliderFrownThreshold.value = String(t.frownThreshold !== undefined && t.frownThreshold > 0 ? t.frownThreshold : 0.4);
+    if (sliderTongueThreshold)
+      sliderTongueThreshold.value = String(t.tongueThreshold !== undefined && t.tongueThreshold > 0 ? t.tongueThreshold : 0.35);
     if (sliderPuckerPuffThreshold && t.puckerPuffThreshold !== undefined)
       sliderPuckerPuffThreshold.value = String(t.puckerPuffThreshold);
     if (checkboxWinkIsBlink) checkboxWinkIsBlink.checked = Boolean(t.winkIsBlink);
@@ -1987,6 +2001,8 @@ function updateSliderLabels() {
     valSmileThreshold.textContent = parseFloat(sliderSmileThreshold.value).toFixed(2);
   if (valFrownThreshold && sliderFrownThreshold)
     valFrownThreshold.textContent = parseFloat(sliderFrownThreshold.value).toFixed(2);
+  if (valTongueThreshold && sliderTongueThreshold)
+    valTongueThreshold.textContent = parseFloat(sliderTongueThreshold.value).toFixed(2);
   if (valPuckerPuffThreshold && sliderPuckerPuffThreshold)
     valPuckerPuffThreshold.textContent = parseFloat(sliderPuckerPuffThreshold.value).toFixed(2);
   if (valBlinkThresholdL && sliderBlinkThresholdL)
@@ -2032,6 +2048,10 @@ function updateSliderLabels() {
     const frownPercent = Math.min(100, Math.round(parseFloat(sliderFrownThreshold.value) * 100));
     frownThresholdMarker.style.left = `${frownPercent}%`;
   }
+  if (tongueThresholdMarker && sliderTongueThreshold) {
+    const tonguePercent = Math.min(100, Math.round(parseFloat(sliderTongueThreshold.value) * 100));
+    tongueThresholdMarker.style.left = `${tonguePercent}%`;
+  }
   if (blinkThresholdMarkerL && sliderBlinkThresholdL) {
     const blinkPercent = Math.min(100, Math.round(parseFloat(sliderBlinkThresholdL.value) * 100));
     blinkThresholdMarkerL.style.left = `${blinkPercent}%`;
@@ -2073,6 +2093,7 @@ function collectSettingsFromUI(): SettingsPayload {
       enableSmile: checkboxEnableSmile ? checkboxEnableSmile.checked : true,
       smileThreshold: parseFloat(sliderSmileThreshold?.value || "0.50"),
       frownThreshold: parseFloat(sliderFrownThreshold?.value || "0.40"),
+      tongueThreshold: parseFloat(sliderTongueThreshold?.value || "0.35"),
       puckerPuffThreshold: parseFloat(sliderPuckerPuffThreshold?.value || "0.12"),
       blinkThreshold: parseFloat(sliderBlinkThresholdL?.value || "0.45"),
       blinkThresholdL: parseFloat(sliderBlinkThresholdL?.value || "0.45"),
@@ -2143,6 +2164,7 @@ function onSliderInput(e?: Event) {
   sliderMouthThreshold,
   sliderSmileThreshold,
   sliderFrownThreshold,
+  sliderTongueThreshold,
   sliderPuckerPuffThreshold,
   sliderBlinkThresholdL,
   sliderBlinkThresholdR,

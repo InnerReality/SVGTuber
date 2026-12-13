@@ -937,8 +937,15 @@ export function compute25DPerspective(opts: Perspective25DOptions): Perspective2
         }
 
         const rawSy = Math.cos(theta1) / Math.max(0.35, Math.cos(theta0));
-        const dampedSy = rawSy < 1 ? 1 - (1 - rawSy) * 0.65 : 1 + (rawSy - 1) * 0.35;
-        sy *= Math.max(0.78, Math.min(1.06, dampedSy));
+        if (role === "face_mouth") {
+          // Open the mouth taller when looking up and keep it from collapsing when
+          // looking down, so the tongue stays inside the cavity.
+          const mouthSy = rawSy < 1 ? 1 - (1 - rawSy) * 0.35 : 1 + (rawSy - 1) * 0.55;
+          sy *= Math.max(0.9, Math.min(1.16, mouthSy));
+        } else {
+          const dampedSy = rawSy < 1 ? 1 - (1 - rawSy) * 0.65 : 1 + (rawSy - 1) * 0.35;
+          sy *= Math.max(0.78, Math.min(1.06, dampedSy));
+        }
         skewY += -sinYaw * sinPitch * 2.2 * amt;
       }
     } else if (role === "face_dist") {

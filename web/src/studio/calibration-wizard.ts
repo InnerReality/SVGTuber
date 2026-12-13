@@ -193,12 +193,14 @@ export function extractRawFrownClient(
   const puckerExcess = Math.max(0, rawPucker - puckerBaseline);
   const bsFrown = (bs.mouthFrownLeft || 0) * wL + (bs.mouthFrownRight || 0) * wR;
   const geoFrown = (bs.geoFrownLeft || 0) * wL + (bs.geoFrownRight || 0) * wR;
+  const jawGate = Math.max(0, Math.min(1, 1 - Math.max(0, (bs.jawOpen || 0) - 0.25) / 0.35));
   const nonSmileGate =
     Math.max(0, 1 - rawSmile * 2.5) *
     Math.max(0, 1 - puckerExcess * 1.8) *
-    Math.max(0, 1 - (bs.jawOpen || 0) * 2.2);
+    jawGate;
   const shrugPout = ((bs.mouthShrugLower || 0) * 0.55 + (bs.mouthRollLower || 0) * 0.25) * nonSmileGate;
-  return clamp(Math.max(bsFrown, Math.max(geoFrown * 0.80, shrugPout)), 0, 1);
+  // Opening the jaw drops the mouth corners, spiking mouthFrown and geoFrown; gate them by jaw too.
+  return clamp(Math.max(bsFrown * jawGate, Math.max(geoFrown * 0.80 * jawGate, shrugPout)), 0, 1);
 }
 
 /**

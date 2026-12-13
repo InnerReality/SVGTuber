@@ -85,7 +85,8 @@ export function evaluateCondition(
         }
         if (lower === "tongueout" || lower === "istongueout") {
           const b = getParam("isTongueOut", null);
-          return String(b !== null ? Boolean(b) : getParam("tongueOut", 0) >= 0.35);
+          const tThresh = getParam("tongueThreshold", 0.35);
+          return String(b !== null ? Boolean(b) : getParam("tongueOut", 0) >= tThresh);
         }
         if (lower === "frown" || lower === "isfrowning" || lower === "isfrown") {
           const b = getParam("isFrowning", null);

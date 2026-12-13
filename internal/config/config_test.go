@@ -37,6 +37,9 @@ func TestConfigManager_SaveAndLoad(t *testing.T) {
 	if initial.Tracking.MouthGain != 1.4 {
 		t.Errorf("Expected default MouthGain 1.4, got %f", initial.Tracking.MouthGain)
 	}
+	if initial.Tracking.TongueThreshold != 0.35 {
+		t.Errorf("Expected default TongueThreshold 0.35, got %f", initial.Tracking.TongueThreshold)
+	}
 
 	// Update settings
 	updated := initial

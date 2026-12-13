@@ -59,7 +59,8 @@ function evaluateCondition(expr, frame, activeExpressions = {}) {
         }
         if (lower === "tongueout" || lower === "istongueout") {
           const b = getParam("isTongueOut", null);
-          return String(b !== null ? Boolean(b) : getParam("tongueOut", 0) >= 0.35);
+          const tThresh = getParam("tongueThreshold", 0.35);
+          return String(b !== null ? Boolean(b) : getParam("tongueOut", 0) >= tThresh);
         }
         if (lower === "frown" || lower === "isfrowning" || lower === "isfrown") {
           const b = getParam("isFrowning", null);
@@ -774,8 +775,13 @@ function compute25DPerspective(opts) {
           sx *= Math.max(0.64, Math.min(1.1, dampedSx));
         }
         const rawSy = Math.cos(theta1) / Math.max(0.35, Math.cos(theta0));
-        const dampedSy = rawSy < 1 ? 1 - (1 - rawSy) * 0.65 : 1 + (rawSy - 1) * 0.35;
-        sy *= Math.max(0.78, Math.min(1.06, dampedSy));
+        if (role === "face_mouth") {
+          const mouthSy = rawSy < 1 ? 1 - (1 - rawSy) * 0.35 : 1 + (rawSy - 1) * 0.55;
+          sy *= Math.max(0.9, Math.min(1.16, mouthSy));
+        } else {
+          const dampedSy = rawSy < 1 ? 1 - (1 - rawSy) * 0.65 : 1 + (rawSy - 1) * 0.35;
+          sy *= Math.max(0.78, Math.min(1.06, dampedSy));
+        }
         skewY += -sinYaw * sinPitch * 2.2 * amt;
       }
     } else if (role === "face_dist") {
@@ -2880,7 +2886,8 @@ function isAccessoryVisible(acc, activeExpressions = {}) {
       const frownVal = Math.max(0, Math.min(1, parseFloat(String(p.frown || 0))));
       const puckerVal = Math.max(0, Math.min(1, parseFloat(String(p.mouthPucker || 0))));
       const jawXVal = Math.max(-1, Math.min(1, parseFloat(String(p.jawX || 0))));
-      const isTongue = Boolean(p.isTongueOut || tongueVal >= 0.35);
+      const tongueThresh = parseFloat(String(p.tongueThreshold || 0.35));
+      const isTongue = Boolean(p.isTongueOut || tongueVal >= tongueThresh);
       const frownThresh = parseFloat(String(p.frownThreshold || 0.4));
       const isFrown = Boolean(
         p.isFrowning !== void 0 ? p.isFrowning : frownVal >= frownThresh
@@ -2986,14 +2993,19 @@ function isAccessoryVisible(acc, activeExpressions = {}) {
         }
       }
       if (boundMouthTongue) {
-        if (mResult.showOpen && tongueVal > 0.08) {
-          const tyTongue = tongueVal * 10;
+        const mouthOpenVal = Math.max(0, Math.min(1, parseFloat(String(p.mouthOpen || 0))));
+        const tongueBaseY = 5;
+        const tongueLift = -mouthOpenVal * 10 + tongueBaseY;
+        if (mResult.showOpen && tongueVal > tongueThresh) {
+          const tyTongue = tongueVal * 10 + tongueLift;
           const sxTongue = 1 + tongueVal * 0.22;
           const syTongue = 1 + tongueVal * 0.95;
           boundMouthTongue.setAttribute(
             "transform",
             `translate(0, ${tyTongue.toFixed(2)}) translate(${boundTongueCx.toFixed(2)}, ${boundTongueTopY.toFixed(2)}) scale(${sxTongue.toFixed(3)}, ${syTongue.toFixed(3)}) translate(${(-boundTongueCx).toFixed(2)}, ${(-boundTongueTopY).toFixed(2)})`
           );
+        } else if (mResult.showOpen && mouthOpenVal > 0.1) {
+          boundMouthTongue.setAttribute("transform", `translate(0, ${tongueLift.toFixed(2)})`);
         } else if (boundMouthTongue.hasAttribute("transform")) {
           boundMouthTongue.removeAttribute("transform");
         }

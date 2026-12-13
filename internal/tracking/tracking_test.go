@@ -1004,6 +1004,34 @@ func TestEngine_ARKitExpressiveDetectionsAndCalibration(t *testing.T) {
 	if active.JawX < 0.30 || active.EyeSquint < 0.40 {
 		t.Errorf("Expected JawX > 0.30 and EyeSquint > 0.40, got JawX=%v EyeSquint=%v", active.JawX, active.EyeSquint)
 	}
+
+	// Raising only the tongue threshold suppresses tongue detection without changing frown.
+	settings := cfgMgr.Get()
+	settings.Tracking.TongueThreshold = 0.95
+	if err := cfgMgr.Update(settings); err != nil {
+		t.Fatalf("Failed to update tongue threshold: %v", err)
+	}
+	var highTongueThreshold ParamFrame
+	for i := 1; i <= 12; i++ {
+		highTongueThreshold = eng.Process(FaceFrame{
+			Timestamp: float64(1500 + i*33),
+			Present:   true,
+			Blendshapes: map[string]float64{
+				"tongueOut":       0.80,
+				"mouthFrownLeft":  0.64,
+				"mouthFrownRight": 0.16,
+			},
+		})
+	}
+	if highTongueThreshold.TongueThreshold != 0.95 {
+		t.Errorf("Expected ParamFrame TongueThreshold=0.95, got %v", highTongueThreshold.TongueThreshold)
+	}
+	if highTongueThreshold.IsTongueOut {
+		t.Errorf("Expected tongue detection suppressed by 0.95 threshold, got tongue=%v", highTongueThreshold.TongueOut)
+	}
+	if !highTongueThreshold.IsFrowning {
+		t.Errorf("Expected frown detection unaffected by tongue threshold")
+	}
 }
 
 func TestEngine_PuckerPuffDeadzoneSuppressesRestingDrift(t *testing.T) {

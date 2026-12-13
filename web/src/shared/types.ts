@@ -40,6 +40,7 @@ export interface ParamFrame {
   blinkMaxHeadYaw?: number;
   smileThreshold?: number;
   frownThreshold?: number;
+  tongueThreshold?: number;
   audioVolume?: number;
   audioPitch?: number;
   viseme?: string;
@@ -182,6 +183,7 @@ export interface TrackingSettings {
   enableSmile: boolean;
   smileThreshold: number;
   frownThreshold?: number;
+  tongueThreshold?: number;
   puckerPuffThreshold?: number;
   yawMultiplier: number;
   pitchMultiplier: number;

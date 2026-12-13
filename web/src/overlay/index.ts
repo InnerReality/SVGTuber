@@ -2169,7 +2169,8 @@ import {
       const puckerVal = Math.max(0, Math.min(1, parseFloat(String(p.mouthPucker || 0))));
       const jawXVal = Math.max(-1, Math.min(1, parseFloat(String(p.jawX || 0))));
 
-      const isTongue = Boolean(p.isTongueOut || tongueVal >= 0.35);
+      const tongueThresh = parseFloat(String(p.tongueThreshold || 0.35));
+      const isTongue = Boolean(p.isTongueOut || tongueVal >= tongueThresh);
       const frownThresh = parseFloat(String(p.frownThreshold || 0.4));
       const isFrown = Boolean(
         p.isFrowning !== undefined ? p.isFrowning : frownVal >= frownThresh
@@ -2310,14 +2311,21 @@ import {
 
       // Procedural tongue protrusion inside boundMouthOpen
       if (boundMouthTongue) {
-        if (mResult.showOpen && tongueVal > 0.08) {
-          const tyTongue = tongueVal * 10.0;
+        const mouthOpenVal = Math.max(0, Math.min(1, parseFloat(String(p.mouthOpen || 0))));
+        // Downward base offset lowers the resting tongue so it sits deeper in the cavity.
+        const tongueBaseY = 5.0;
+        const tongueLift = -mouthOpenVal * 10.0 + tongueBaseY;
+        if (mResult.showOpen && tongueVal > tongueThresh) {
+          const tyTongue = tongueVal * 10.0 + tongueLift;
           const sxTongue = 1.0 + tongueVal * 0.22;
           const syTongue = 1.0 + tongueVal * 0.95;
           boundMouthTongue.setAttribute(
             "transform",
             `translate(0, ${tyTongue.toFixed(2)}) translate(${boundTongueCx.toFixed(2)}, ${boundTongueTopY.toFixed(2)}) scale(${sxTongue.toFixed(3)}, ${syTongue.toFixed(3)}) translate(${(-boundTongueCx).toFixed(2)}, ${(-boundTongueTopY).toFixed(2)})`
           );
+        } else if (mResult.showOpen && mouthOpenVal > 0.1) {
+          // Mouth open with the tongue resting: lift it so it stays inside the cavity.
+          boundMouthTongue.setAttribute("transform", `translate(0, ${tongueLift.toFixed(2)})`);
         } else if (boundMouthTongue.hasAttribute("transform")) {
           boundMouthTongue.removeAttribute("transform");
         }

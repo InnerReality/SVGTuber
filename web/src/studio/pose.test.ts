@@ -84,14 +84,32 @@ describe("Pose & Euler Angle Extraction", () => {
     assert.ok(geo.geoFrownLeft > 0.35);
     assert.ok(geo.geoFrownRight > 0.35);
 
-    // Dark oral cavity (normal open mouth) -> 0 tongue
+    // Dark oral cavity (normal open mouth, resting tongue behind the lower lip) -> 0 tongue
     assert.equal(
-      evaluateOpticalTongue({ r: 35, g: 25, b: 25 }, { r: 190, g: 150, b: 130 }, 0.20, 0.35),
+      evaluateOpticalTongue(
+        { r: 35, g: 25, b: 25 },
+        { r: 190, g: 150, b: 130 },
+        { r: 190, g: 150, b: 130 },
+        0.20,
+        0.35
+      ),
       0
     );
-    // Bright pink protruding tongue -> > 0.50 tongue score
+    // Resting lower lip (same colour as upper lip) -> 0 tongue even with mouth open
+    assert.equal(
+      evaluateOpticalTongue(
+        { r: 185, g: 120, b: 118 },
+        { r: 190, g: 125, b: 120 },
+        { r: 190, g: 150, b: 130 },
+        0.20,
+        0.35
+      ),
+      0
+    );
+    // Bright pink protruding tongue covering the lower lip -> > 0.50 tongue score
     const tongueScore = evaluateOpticalTongue(
       { r: 215, g: 110, b: 120 },
+      { r: 190, g: 155, b: 135 },
       { r: 190, g: 155, b: 135 },
       0.20,
       0.35

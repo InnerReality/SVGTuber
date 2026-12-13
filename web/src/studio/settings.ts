@@ -10,6 +10,7 @@ export interface TrackingConfig {
   enableSmile: boolean;
   smileThreshold: number;
   frownThreshold?: number;
+  tongueThreshold?: number;
   puckerPuffThreshold?: number;
   blinkThreshold: number;
   blinkThresholdL: number;
@@ -70,6 +71,7 @@ export function createDefaultSettings(): SettingsPayload {
       enableSmile: true,
       smileThreshold: 0.5,
       frownThreshold: 0.4,
+      tongueThreshold: 0.35,
       puckerPuffThreshold: 0.12,
       blinkThreshold: 0.45,
       blinkThresholdL: 0.45,
