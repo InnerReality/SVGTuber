@@ -126,6 +126,9 @@ func TestConfig_AutoUpgrade(t *testing.T) {
 	if !settings.Tracking.PerspectiveSkewEnabled {
 		t.Errorf("Expected PerspectiveSkewEnabled to be enabled on upgrade to Version 3")
 	}
+	if settings.Tracking.PuckerPuffThreshold != 0.12 {
+		t.Errorf("Expected PuckerPuffThreshold to default to 0.12 when absent, got %v", settings.Tracking.PuckerPuffThreshold)
+	}
 	if filepath.Clean(settings.AvatarDir) != filepath.Clean("/home/user/stream") {
 		t.Errorf("Expected AvatarDir %q, got %q", filepath.Clean("/home/user/stream"), settings.AvatarDir)
 	}
@@ -529,7 +532,3 @@ func TestConfig_CalibrationProfilePersistence(t *testing.T) {
 		t.Errorf("Expected persisted CalibrationProfile to survive partial update and reload, got %+v", got)
 	}
 }
-
-
-
-

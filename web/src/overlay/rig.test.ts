@@ -667,7 +667,12 @@ describe("Rig System & Directives Logic", () => {
     assert.equal(bindings[2]._partRole, "neck");
     assert.equal(bindings[2]._scaleCy, 536, "organic neck pins horizontal shear to collar bottom");
     assert.equal(bindings[3]._partRole, "other", "collar must not shear as neck");
+    assert.equal(bindings[4]._neckBaseY, 536, "head root records the cervical neck base (bottom of neck)");
     assert.ok((bindings[4]._neckLever || 0) > 70, `expected cervical _neckLever > 70px, got ${bindings[4]._neckLever}`);
+    assert.ok(
+      (bindings[4]._neckLever || 0) > 150,
+      `expected head tilt to pivot around the neck base (lever > 150px), got ${bindings[4]._neckLever}`
+    );
 
     // Mechanical robot SVG keeps Neck_Group / Neck_Pistons rigid ("other")
     const robotSvg: any = {

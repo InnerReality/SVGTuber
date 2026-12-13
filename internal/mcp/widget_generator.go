@@ -59,6 +59,13 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
 			if when, ok := d.Params["when"]; ok {
 				extractExpressionNames(when, exprSet)
 			}
+			if strings.EqualFold(d.Type, "expression") {
+				if name, ok := d.Params["name"]; ok {
+					if key := expressionKey(name); key != "" {
+						exprSet[key] = true
+					}
+				}
+			}
 		}
 	}
 
@@ -159,10 +166,10 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
 
   <!-- MAIN VIEWPORT -->
   <main class="flex-1 flex flex-row gap-2.5 min-h-0 overflow-hidden">
-    
+
     <!-- LEFT: AVATAR STAGE -->
     <section class="flex-1 flex flex-col rounded-xl bg-slate-900/70 border border-slate-800 p-2 min-w-0 min-h-0 relative shadow-inner">
-      <div id="stage-container" 
+      <div id="stage-container"
            class="flex-1 w-full h-full rounded-lg bg-gradient-to-b from-slate-950 to-slate-900 flex items-center justify-center overflow-hidden cursor-pointer relative">
         <div id="avatar-mount" class="w-full h-full p-2 flex items-center justify-center pointer-events-none">
           %s
@@ -172,11 +179,11 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
 
     <!-- RIGHT: CONTROLS SIDEBAR -->
     <aside class="w-64 flex flex-col gap-2 rounded-xl bg-slate-900/70 border border-slate-800 p-2.5 min-h-0 overflow-hidden shrink-0">
-      
+
       <!-- MOTION SLIDERS -->
       <div class="flex flex-col gap-1.5">
         <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Face Tracking</div>
-        
+
         <div>
           <div class="flex justify-between text-xs text-slate-300">
             <span>Head Yaw</span><span id="val-yaw" class="font-mono text-sky-400">0&deg;</span>
@@ -203,6 +210,12 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
             <span>3D Sphere Wrap</span><span id="val-sphere" class="font-mono text-emerald-400">85%%</span>
           </div>
           <input type="range" id="slider-sphere" min="0" max="1.5" value="0.85" step="0.05" class="slider-track w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer">
+        </div>
+        <div>
+          <div class="flex justify-between text-xs text-slate-400 mb-1">
+            <span>Nose Flip Threshold</span><span id="val-nose-flip" class="font-mono text-emerald-400">6&deg;</span>
+          </div>
+          <input type="range" id="slider-nose-flip" min="0" max="30" value="6" step="1" class="slider-track w-full h-1 bg-slate-700 rounded-lg appearance-none cursor-pointer">
         </div>
       </div>
 
@@ -297,6 +310,7 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
       audioVolume: 0,
       isTalking: false,
       manualBlink: false,
+      noseFlipThreshold: 6,
     };
 
     function softArcDeg(angleDeg, saturationDeg = 38) {
@@ -427,7 +441,7 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
         const alreadyBackTy = effPitch * Math.min(0, b._distFactor || 0) * 1.6;
         extraTx += -sinDPhi * headRx * 0.18 - alreadyBackTx * blendAmt;
         extraTy += -sinDTheta * headRy * 0.14 - alreadyBackTy * blendAmt;
-        sx *= Math.max(0.88, 1 - (1 - cosDPhi) * 0.45);
+        sx *= Math.max(0.94, 1 - (1 - cosDPhi) * 0.22);
       } else if (role === 'hair_front') {
         const alreadyDistTx = effYaw * df * 2.2, alreadyDistTy = effPitch * df * 1.6;
         const targetTx = headRx * 0.44 * sinDPhi, minAddTx = headRx * 0.14 * sinDPhi;
@@ -436,14 +450,14 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
         const targetTy = headRy * 0.34 * sinDTheta, minAddTy = headRy * 0.08 * sinDTheta;
         const remTy = targetTy - alreadyDistTy * blendAmt;
         extraTy += targetTy >= 0 ? Math.max(minAddTy, remTy) : Math.min(minAddTy, remTy);
-        sx *= Math.max(0.82, 1 - (1 - cosDPhi) * 1.15);
-        sy *= Math.max(0.86, 1 - (1 - cosDTheta) * 0.85);
+        sx *= Math.max(0.92, 1 - (1 - cosDPhi) * 0.55);
+        sy *= Math.max(0.90, 1 - (1 - cosDTheta) * 0.55);
         skewY += -sinYaw * sinPitch * 1.8 * amt;
       } else if (role === 'side_hair') {
         const alreadyDistTx = effYaw * df * 2.2, alreadyDistTy = effPitch * df * 1.6;
         extraTx += headRx * (side * sinDPhi >= 0 ? 0.16 : 0.36) * sinDPhi - alreadyDistTx * blendAmt;
         extraTy += headRy * 0.24 * sinDTheta - alreadyDistTy * blendAmt;
-        if (side * sinDPhi >= 0) sx *= Math.max(0.66, 1 - Math.abs(side * sinDPhi) * 1.05);
+        if (side * sinDPhi >= 0) sx *= Math.max(0.90, 1 - Math.abs(side * sinDPhi) * 0.35);
         else sx *= Math.min(1.10, 1 + Math.abs(side * sinDPhi) * 0.28);
         skewY += -sinYaw * sinPitch * 1.6 * amt;
       } else if (role === 'face_feature' || role === 'face_mouth') {
@@ -476,7 +490,7 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
         }
       } else if (role === 'face_dist') {
         const alreadyDistTx = effYaw * df * 2.2, alreadyDistTy = effPitch * df * 1.6;
-        const targetTx = headRx * 0.60 * sinDPhi;
+        const targetTx = headRx * 0.78 * sinDPhi;
         const minAddTx = sinYaw * (Math.max(0.08, df) * 8.0) * amt;
         const remTx = targetTx - alreadyDistTx * blendAmt;
         extraTx += targetTx >= 0 ? Math.max(minAddTx, remTx) : Math.min(minAddTx, remTx);
@@ -684,6 +698,7 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
     const sPitch = document.getElementById('slider-pitch');
     const sRoll = document.getElementById('slider-roll');
     const sSphere = document.getElementById('slider-sphere');
+    const sNoseFlip = document.getElementById('slider-nose-flip');
     const sMouth = document.getElementById('slider-mouth');
     const sBlinkL = document.getElementById('slider-blink-l');
     const sBlinkR = document.getElementById('slider-blink-r');
@@ -893,6 +908,7 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
         else if (isAmbient) b._partRole = 'other';
         else if ((hasDist && !isHairLike) || isNose) {
           b._partRole = 'face_dist';
+          b._isNose = Boolean(b.el.querySelector('[id*="Nose" i], [id*="nose" i], [inkscape\\:label*="Nose" i], [data-name*="Nose" i]'));
           b.el.querySelectorAll('[id*="Nostril" i], [id*="nostril" i]').forEach(nEl => {
             if (bList.some(ex => ex.el === nEl)) return;
             try {
@@ -922,6 +938,26 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
         else if (hasSway || isCrownHorn) b._partRole = 'ear_or_horn';
         else if (isMouth) b._partRole = 'face_mouth';
         else b._partRole = 'face_feature';
+      }
+
+      // Record the cervical neck base (bottom of the neck) so head tilt pivots around the
+      // actual neck base instead of the mid-neck socket, which otherwise looks awkward.
+      let neckBaseY = null;
+      for (const nb of bList) {
+        if (nb._partRole === 'neck' && nb.bbox && nb.bbox.height > 0) {
+          const baseY = nb.bbox.y + nb.bbox.height;
+          if (neckBaseY === null || baseY > neckBaseY) neckBaseY = baseY;
+        }
+      }
+      if (neckBaseY !== null) {
+        for (const hb of bList) {
+          if (!hb._isHeadRoot) continue;
+          hb._neckBaseY = neckBaseY;
+          const leverDist = Math.max(0, neckBaseY - hb.cy);
+          if (leverDist > 0) {
+            hb._neckLever = Math.min(leverDist * 0.9, headHeight * 0.7);
+          }
+        }
       }
       return mechInfo;
     }
@@ -1431,22 +1467,41 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
           }
         } else if (b._partRole === 'neck' && headRootBinding && (!widgetAvatarGeom.isMechanical || widgetAvatarGeom.forceSpherical)) {
           tx = 0; ty = 0; rot = 0;
+          const bottomY = (b.bbox && b.bbox.height > 0) ? (b.bbox.y + b.bbox.height) : b.cy;
           const socketY = b._headSocketY || (b.bbox ? b.bbox.y + 24 : b.cy);
+          const neckSpan = Math.max(50, bottomY - socketY);
           const headRotRad = ((headRootBinding._currentRot || 0) * Math.PI) / 180;
-          const headSocketDx = (headRootBinding._currentTx || 0) - (socketY - headRootBinding.cy) * Math.sin(headRotRad);
-          let bodySocketDx = 0;
+          const cosR = Math.cos(headRotRad), sinR = Math.sin(headRotRad);
+          const hcx = headRootBinding.cx, hcy = headRootBinding.cy;
+          const htx = headRootBinding._currentTx || 0;
+          // Approximate the lower-face (lip) anchor at ~0.65 of the head half-height below center.
+          const lipX = hcx;
+          const lipY = hcy + (headRootBinding._headRy ? headRootBinding._headRy * 0.65 : 100);
+          const lipRenderedX = hcx + (lipX - hcx) * cosR - (lipY - hcy) * sinR + htx;
+          let remDx = lipRenderedX - lipX;
           if (bodyRootBinding && bodyRootBinding.el && bodyRootBinding.el.contains(b.el)) {
             const bodyRotRad = ((bodyRootBinding._currentRot || 0) * Math.PI) / 180;
-            bodySocketDx = (bodyRootBinding._currentTx || 0) - (socketY - bodyRootBinding.cy) * Math.sin(bodyRotRad);
+            remDx -= (bodyRootBinding._currentTx || 0) - (socketY - bodyRootBinding.cy) * Math.sin(bodyRotRad);
           }
-          const remDx = headSocketDx * 0.92 - bodySocketDx;
-          const bottomY = (b.bbox && b.bbox.height > 0) ? (b.bbox.y + b.bbox.height) : b.cy;
-          const neckSpan = Math.max(50, bottomY - socketY);
-          skewX += Math.max(-18, Math.min(18, -((Math.atan2(remDx, neckSpan) * 180) / Math.PI)));
+          skewX += Math.max(-25, Math.min(25, -((Math.atan2(remDx, neckSpan) * 180) / Math.PI)));
           scaleCy = bottomY;
           const headTy = headRootBinding._currentTy || 0;
           if (headTy < 0) {
             sy *= 1 + Math.min(0.16, (-headTy / Math.max(80, b.bbox ? b.bbox.height : 120)) * 0.70);
+          }
+        }
+
+        // Nose horizontal flip: instant stick-flip with a deadband so it snaps to the
+        // mirrored side only when the head crosses the threshold, with no lag.
+        if (b._isNose && sphereAmt > 0) {
+          const flipThreshold = state.noseFlipThreshold !== undefined ? state.noseFlipThreshold : 6;
+          if (state.yaw > flipThreshold) {
+            b._noseFlipped = true;
+          } else if (state.yaw < -flipThreshold) {
+            b._noseFlipped = false;
+          }
+          if (b._noseFlipped) {
+            sx = -sx;
           }
         }
 
@@ -1534,6 +1589,12 @@ func GenerateStudioWidget(svgPath string, title string, outputPath string) (stri
       sSphere.addEventListener('input', e => {
         state.sphereWrap = parseFloat(e.target.value);
         document.getElementById('val-sphere').innerText = Math.round(state.sphereWrap * 100) + '%%';
+      });
+    }
+    if (sNoseFlip) {
+      sNoseFlip.addEventListener('input', e => {
+        state.noseFlipThreshold = parseFloat(e.target.value);
+        document.getElementById('val-nose-flip').innerText = Math.round(state.noseFlipThreshold) + '\u00B0';
       });
     }
     sMouth.addEventListener('input', e => {

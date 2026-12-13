@@ -127,7 +127,9 @@ describe("Pose & Euler Angle Extraction", () => {
       0, 0, -45, 1,
     ];
     const normalPose = extractEulerAngles(scaledYawMat);
-    assert.ok(Math.abs(normalPose.yaw - 30) < 0.5, `Expected ~30 deg yaw on scaled matrix, got ${normalPose.yaw}`);
+    // Yaw is negated for natural mirror view (turn right -> positive yaw), so a +30 deg
+    // matrix Y-rotation yields -30 deg yaw.
+    assert.ok(Math.abs(normalPose.yaw + 30) < 0.5, `Expected ~-30 deg yaw on scaled matrix, got ${normalPose.yaw}`);
     assert.equal(normalPose.pitch, 0);
 
     // Simulated profile self-occlusion PnP flip where m22 and m11 momentarily invert negative
@@ -138,7 +140,7 @@ describe("Pose & Euler Angle Extraction", () => {
       0, 0, -50, 1,
     ];
     const guarded = extractEulerAngles(flippedProfileMat);
-    assert.ok(guarded.yaw > 30 && guarded.yaw <= 62, `Expected bounded positive yaw without 155 deg flip, got ${guarded.yaw}`);
+    assert.ok(guarded.yaw < -30 && guarded.yaw >= -62, `Expected bounded negative yaw without 155 deg flip, got ${guarded.yaw}`);
     assert.ok(Math.abs(guarded.roll) <= 45, `Expected bounded roll without 180 deg flip, got ${guarded.roll}`);
   });
 });

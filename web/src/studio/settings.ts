@@ -10,6 +10,7 @@ export interface TrackingConfig {
   enableSmile: boolean;
   smileThreshold: number;
   frownThreshold?: number;
+  puckerPuffThreshold?: number;
   blinkThreshold: number;
   blinkThresholdL: number;
   blinkThresholdR: number;
@@ -31,6 +32,7 @@ export interface TrackingConfig {
   depthZoomAmount?: number;
   perspectiveSkewEnabled?: boolean;
   perspectiveSkewAmount?: number;
+  noseFlipThreshold?: number;
   eyeGazeGain: number;
   gazeDeadzone?: number;
   browGain?: number;
@@ -68,6 +70,7 @@ export function createDefaultSettings(): SettingsPayload {
       enableSmile: true,
       smileThreshold: 0.5,
       frownThreshold: 0.4,
+      puckerPuffThreshold: 0.12,
       blinkThreshold: 0.45,
       blinkThresholdL: 0.45,
       blinkThresholdR: 0.45,
@@ -89,8 +92,9 @@ export function createDefaultSettings(): SettingsPayload {
       depthZoomAmount: 0.25,
       perspectiveSkewEnabled: true,
       perspectiveSkewAmount: 1.0,
+      noseFlipThreshold: 6.0,
       eyeGazeGain: 1.0,
-      browGain: 1.5,
+      browGain: 2.5,
       yawMultiplier: 1.0,
       pitchMultiplier: 1.0,
       rollMultiplier: 1.0,

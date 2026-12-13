@@ -57,6 +57,8 @@ import {
   let boundMouthFrownIsAuto = false;
   let boundFrownCx = 256;
   let boundFrownCy = 310;
+  let boundNeutralCx = 256;
+  let boundNeutralCy = 310;
   let boundMouthTongue: SVGGraphicsElement | null = null;
   let boundTongueCx = 256;
   let boundTongueTopY = 315;
@@ -126,6 +128,7 @@ import {
   // Live settings override & interactive 2.5D turn preview state so toggling the checkbox
   // or dragging the slider in Studio takes effect immediately (even with camera off or stationary).
   let perspSkewOverride: { enabled?: boolean; amount?: number } = {};
+  let noseFlipThresholdOverride: number | undefined;
   let perspPreviewUntil = 0;
   let perspPreviewStart = 0;
 
@@ -139,6 +142,9 @@ import {
     if (typeof t.perspectiveSkewAmount === "number" && !isNaN(t.perspectiveSkewAmount)) {
       perspSkewOverride.amount = t.perspectiveSkewAmount;
       latestParams.perspectiveSkewAmount = t.perspectiveSkewAmount;
+    }
+    if (typeof t.noseFlipThreshold === "number" && !isNaN(t.noseFlipThreshold)) {
+      noseFlipThresholdOverride = t.noseFlipThreshold;
     }
     if (typeof t.physicsEnabled === "boolean") {
       latestParams.physicsEnabled = t.physicsEnabled;
@@ -491,6 +497,21 @@ import {
         openEl.style.display = prevOpenDisp;
         boundOpenCx = ob.x + ob.width / 2;
         boundOpenCy = ob.y + ob.height / 2;
+      } catch {}
+    }
+    // Measure the neutral mouth's own center so pucker scaling happens in place instead of
+    // pivoting around the smile center, which would make the resting mouth drift.
+    const neutralEl = boundMouthNeutral as SVGGraphicsElement | null;
+    if (neutralEl) {
+      try {
+        const prevNeutralDisp = neutralEl.style.display;
+        neutralEl.style.display = "inline";
+        const nb = neutralEl.getBBox();
+        neutralEl.style.display = prevNeutralDisp;
+        if (nb && nb.width > 0) {
+          boundNeutralCx = nb.x + nb.width / 2;
+          boundNeutralCy = nb.y + nb.height / 2;
+        }
       } catch {}
     }
     const tongueScope = openEl || svg;
@@ -2042,24 +2063,48 @@ import {
           tx = 0;
           ty = 0;
           rot = 0;
+          const bottomY = b.bbox && b.bbox.height > 0 ? b.bbox.y + b.bbox.height : b.cy;
+          const neckCx = b.bbox && b.bbox.width > 0 ? b.bbox.x + b.bbox.width / 2 : b.cx;
           const socketY = b._headSocketY || (b.bbox ? b.bbox.y + 24 : b.cy);
+          const neckSpan = Math.max(50, bottomY - socketY);
+
+          // Bend the neck toward the head's lower-face (lip) anchor so it visibly follows the head tilt.
+          // We use the lip's horizontal *displacement* from rest (not its absolute X) so an off-center
+          // mouth never pre-bends the neck at rest.
           const headRotRad = ((headRootBinding._currentRot || 0) * Math.PI) / 180;
-          const headSocketDx =
-            (headRootBinding._currentTx || 0) - (socketY - headRootBinding.cy) * Math.sin(headRotRad);
-          let bodySocketDx = 0;
+          const cosR = Math.cos(headRotRad);
+          const sinR = Math.sin(headRotRad);
+          const hcx = headRootBinding.cx;
+          const hcy = headRootBinding.cy;
+          const htx = headRootBinding._currentTx || 0;
+          const hasLip = Boolean(boundMouthNeutral || boundMouthSmile || boundMouthOpen);
+          const lipX = hasLip ? (boundMouthNeutral ? boundNeutralCx : boundFrownCx) : hcx;
+          const lipY = hasLip ? (boundMouthNeutral ? boundNeutralCy : boundFrownCy) : hcy;
+          const lipRenderedX = hcx + (lipX - hcx) * cosR - (lipY - hcy) * sinR + htx;
+          let remDx = lipRenderedX - lipX;
           if (bodyRootBinding && bodyRootBinding.el && bodyRootBinding.el.contains(b.el)) {
             const bodyRotRad = ((bodyRootBinding._currentRot || 0) * Math.PI) / 180;
-            bodySocketDx =
-              (bodyRootBinding._currentTx || 0) - (socketY - bodyRootBinding.cy) * Math.sin(bodyRotRad);
+            remDx -= (bodyRootBinding._currentTx || 0) - (socketY - bodyRootBinding.cy) * Math.sin(bodyRotRad);
           }
-          const remDx = headSocketDx * 0.92 - bodySocketDx;
-          const bottomY = b.bbox && b.bbox.height > 0 ? b.bbox.y + b.bbox.height : b.cy;
-          const neckSpan = Math.max(50, bottomY - socketY);
-          skewX += Math.max(-18, Math.min(18, -((Math.atan2(remDx, neckSpan) * 180) / Math.PI)));
+          skewX += Math.max(-25, Math.min(25, -((Math.atan2(remDx, neckSpan) * 180) / Math.PI)));
           scaleCy = bottomY;
           const headTy = headRootBinding._currentTy || 0;
           if (headTy < 0) {
             sy *= 1 + Math.min(0.16, (-headTy / Math.max(80, b.bbox ? b.bbox.height : 120)) * 0.7);
+          }
+        }
+
+        // Nose horizontal flip: instant stick-flip with a deadband so it snaps to the
+        // mirrored side only when the head crosses the threshold, with no lag.
+        if (b._isNose && globalPerspAmount > 0) {
+          const flipThreshold = noseFlipThresholdOverride !== undefined ? noseFlipThresholdOverride : 6;
+          if (headYaw > flipThreshold) {
+            b._noseFlipped = true;
+          } else if (headYaw < -flipThreshold) {
+            b._noseFlipped = false;
+          }
+          if (b._noseFlipped) {
+            sx = -sx;
           }
         }
 
@@ -2149,12 +2194,16 @@ import {
         const curNeutralTransform = neutralRigBound
           ? boundMouthNeutral.getAttribute("transform") || boundMouthNeutralBaseTransform
           : boundMouthNeutralBaseTransform;
-        if (showNeutral && (puckerVal > 0.06 || Math.abs(jawXVal) > 0.04 || frownVal > 0.15)) {
-          const sxN = 1.0 - puckerVal * 0.45;
-          const syN = 1.0 + puckerVal * 0.40;
+        if (showNeutral && (puckerVal > 0.08 || Math.abs(jawXVal) > 0.04 || frownVal > 0.15)) {
+          // Smoothly ramp pucker in so tiny resting fluctuations don't pop the mouth, and
+          // scale around the neutral mouth's own center so it puckers in place (no drift).
+          const puckerRamp = Math.max(0, Math.min(1, (puckerVal - 0.08) / 0.12));
+          const puckerEff = puckerVal * (puckerRamp * puckerRamp * (3 - 2 * puckerRamp));
+          const sxN = 1.0 - puckerEff * 0.45;
+          const syN = 1.0 + puckerEff * 0.40;
           const jx = jawXVal * 7.0;
           const fy = frownVal * 2.5;
-          const neutralPose = `translate(${jx.toFixed(2)}, ${fy.toFixed(2)}) translate(${boundFrownCx.toFixed(2)}, ${boundFrownCy.toFixed(2)}) scale(${sxN.toFixed(3)}, ${syN.toFixed(3)}) translate(${(-boundFrownCx).toFixed(2)}, ${(-boundFrownCy).toFixed(2)})`;
+          const neutralPose = `translate(${jx.toFixed(2)}, ${fy.toFixed(2)}) translate(${boundNeutralCx.toFixed(2)}, ${boundNeutralCy.toFixed(2)}) scale(${sxN.toFixed(3)}, ${syN.toFixed(3)}) translate(${(-boundNeutralCx).toFixed(2)}, ${(-boundNeutralCy).toFixed(2)})`;
           boundMouthNeutral.setAttribute(
             "transform",
             curNeutralTransform ? `${curNeutralTransform.trim()} ${neutralPose}` : neutralPose

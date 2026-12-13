@@ -168,6 +168,7 @@ const sliderMouthThreshold = document.getElementById("slider-mouth-threshold") a
 const checkboxEnableSmile = (document.getElementById("checkbox-enable-smile") || document.getElementById("check-enable-smile")) as HTMLInputElement | null;
 const sliderSmileThreshold = document.getElementById("slider-smile-threshold") as HTMLInputElement | null;
 const sliderFrownThreshold = document.getElementById("slider-frown-threshold") as HTMLInputElement | null;
+const sliderPuckerPuffThreshold = document.getElementById("slider-pucker-puff-threshold") as HTMLInputElement | null;
 const checkboxWinkIsBlink = (document.getElementById("checkbox-wink-is-blink") || document.getElementById("check-wink-is-blink")) as HTMLInputElement | null;
 const checkboxStabilizeBlink = document.getElementById("checkbox-stabilize-blink") as HTMLInputElement | null;
 const sliderBlinkMaxYaw = document.getElementById("slider-blink-max-yaw") as HTMLInputElement | null;
@@ -202,6 +203,7 @@ const sliderPitchMultiplier = document.getElementById("slider-pitch-multiplier")
 const sliderDepthZoom = document.getElementById("slider-depth-zoom") as HTMLInputElement | null;
 const checkboxPerspectiveSkew = document.getElementById("checkbox-perspective-skew") as HTMLInputElement | null;
 const sliderPerspectiveAmount = document.getElementById("slider-perspective-amount") as HTMLInputElement | null;
+const sliderNoseFlipThreshold = document.getElementById("slider-nose-flip-threshold") as HTMLInputElement | null;
 
 const sliderMicGain = document.getElementById("slider-mic-gain") as HTMLInputElement | null;
 const sliderNoiseGate = document.getElementById("slider-noise-gate") as HTMLInputElement | null;
@@ -216,6 +218,7 @@ const valMouthGain = document.getElementById("val-mouth-gain") as HTMLElement | 
 const valMouthThreshold = document.getElementById("val-mouth-threshold") as HTMLElement | null;
 const valSmileThreshold = document.getElementById("val-smile-threshold") as HTMLElement | null;
 const valFrownThreshold = document.getElementById("val-frown-threshold") as HTMLElement | null;
+const valPuckerPuffThreshold = document.getElementById("val-pucker-puff-threshold") as HTMLElement | null;
 const valBlinkThresholdL = document.getElementById("val-blink-threshold-l") as HTMLElement | null;
 const valBlinkThresholdR = document.getElementById("val-blink-threshold-r") as HTMLElement | null;
 const valBlinkSyncDelay = document.getElementById("val-blink-sync-delay") as HTMLElement | null;
@@ -225,6 +228,7 @@ const valYawMultiplier = document.getElementById("val-yaw-multiplier") as HTMLEl
 const valPitchMultiplier = document.getElementById("val-pitch-multiplier") as HTMLElement | null;
 const valDepthZoom = document.getElementById("val-depth-zoom") as HTMLElement | null;
 const valPerspectiveAmount = document.getElementById("val-perspective-amount") as HTMLElement | null;
+const valNoseFlipThreshold = document.getElementById("val-nose-flip-threshold") as HTMLElement | null;
 
 const btnSaveSettings = document.getElementById("btn-save-settings") as HTMLButtonElement | null;
 const btnResetSettings = document.getElementById("btn-reset-settings") as HTMLButtonElement | null;
@@ -1676,7 +1680,7 @@ function updateTrackingGauges(pose: any, blendshapes: Record<string, number>) {
   const browInner = blendshapes.browInnerUp || 0;
   const browUpL = Math.max(blendshapes.browOuterUpLeft || 0, browInner);
   const browUpR = Math.max(blendshapes.browOuterUpRight || 0, browInner);
-  const browGain = parseFloat(sliderBrowGain?.value || "1.5");
+  const browGain = parseFloat(sliderBrowGain?.value || "2.5");
   const browL = Math.max(-1, Math.min(1, (browUpL - (blendshapes.browDownLeft || 0)) * browGain));
   const browR = Math.max(-1, Math.min(1, (browUpR - (blendshapes.browDownRight || 0)) * browGain));
   const browLPct = Math.round(browL * 100);
@@ -1705,13 +1709,27 @@ function updateTrackingGauges(pose: any, blendshapes: Record<string, number>) {
   if (gaugeDepthZ) gaugeDepthZ.style.width = `${Math.min(100, Math.max(0, Math.round((normZ + 1) * 50)))}%`;
 
   const puckerRaw = Math.max(blendshapes.mouthPucker || 0, (blendshapes.mouthFunnel || 0) * 0.75);
-  const pucker = Math.max(0, Math.min(1, puckerRaw - (cal?.neutralPucker || 0)));
-  const puff = Math.max(0, Math.min(1, ((blendshapes.cheekPuff || 0) - (cal?.neutralCheekPuff || 0)) * 1.8));
+  const puckerPuffThreshold = activeSettings?.tracking?.puckerPuffThreshold ?? 0.12;
+  const applyPuckerPuffDeadzone = (v: number) => {
+    if (puckerPuffThreshold <= 0) return v;
+    return v <= puckerPuffThreshold ? 0 : (v - puckerPuffThreshold) / (1 - puckerPuffThreshold);
+  };
+  const calibrateUnipolarClient = (raw: number, neutral: number) => {
+    const r = Math.max(0, Math.min(1, raw));
+    if (!cal || !cal.calibrated || neutral <= 0) return r;
+    if (r <= neutral) return 0;
+    const denom = Math.max(0.1, 1 - neutral);
+    return Math.max(0, Math.min(1, (r - neutral) / denom));
+  };
+  const pucker = applyPuckerPuffDeadzone(calibrateUnipolarClient(puckerRaw, cal?.neutralPucker || 0));
+  const puff = applyPuckerPuffDeadzone(
+    Math.min(1, calibrateUnipolarClient(blendshapes.cheekPuff || 0, cal?.neutralCheekPuff || 0) * 1.8)
+  );
   const puckerPuff = Math.max(pucker, puff);
   if (valPuckerPuff) valPuckerPuff.textContent = `${Math.round(puckerPuff * 100)}%`;
   if (gaugePuckerPuff) gaugePuckerPuff.style.width = `${Math.min(100, Math.round(puckerPuff * 100))}%`;
 
-  const frownRaw = extractRawFrownClient(blendshapes, wL, wR);
+  const frownRaw = extractRawFrownClient(blendshapes, wL, wR, cal?.neutralPucker || 0);
   const frownBase =
     cal && cal.calibrated ? Math.min(0.85, (cal.neutralFrown || 0) + 0.03) : 0;
   const frownDenom = Math.max(0.1, 1 - frownBase);
@@ -1889,6 +1907,8 @@ function syncSettingsToUI(s: SettingsPayload | null) {
     if (sliderSmileThreshold) sliderSmileThreshold.value = String(t.smileThreshold || 0.5);
     if (sliderFrownThreshold)
       sliderFrownThreshold.value = String(t.frownThreshold !== undefined && t.frownThreshold > 0 ? t.frownThreshold : 0.4);
+    if (sliderPuckerPuffThreshold && t.puckerPuffThreshold !== undefined)
+      sliderPuckerPuffThreshold.value = String(t.puckerPuffThreshold);
     if (checkboxWinkIsBlink) checkboxWinkIsBlink.checked = Boolean(t.winkIsBlink);
     if (checkboxStabilizeBlink) checkboxStabilizeBlink.checked = t.stabilizeBlink !== false;
     if (sliderBlinkMaxYaw)
@@ -1913,7 +1933,7 @@ function syncSettingsToUI(s: SettingsPayload | null) {
       sliderBlinkSyncDelay.value = String(t.blinkSyncDelayMs !== undefined ? t.blinkSyncDelayMs : 50);
     if (sliderEyeGain) sliderEyeGain.value = String(t.eyeGazeGain || 1.0);
     if (sliderBrowGain)
-      sliderBrowGain.value = String(t.browGain !== undefined ? t.browGain : 1.5);
+      sliderBrowGain.value = String(t.browGain !== undefined ? t.browGain : 2.5);
     if (sliderYawMultiplier) sliderYawMultiplier.value = String(t.yawMultiplier || 1.0);
     if (sliderPitchMultiplier) sliderPitchMultiplier.value = String(t.pitchMultiplier || 1.0);
     if (sliderDepthZoom)
@@ -1922,6 +1942,8 @@ function syncSettingsToUI(s: SettingsPayload | null) {
       checkboxPerspectiveSkew.checked = t.perspectiveSkewEnabled !== false;
     if (sliderPerspectiveAmount)
       sliderPerspectiveAmount.value = String(t.perspectiveSkewAmount !== undefined ? t.perspectiveSkewAmount : 1.0);
+    if (sliderNoseFlipThreshold && t.noseFlipThreshold !== undefined)
+      sliderNoseFlipThreshold.value = String(t.noseFlipThreshold);
   }
   if (s.audio) {
     const a = s.audio;
@@ -1965,6 +1987,8 @@ function updateSliderLabels() {
     valSmileThreshold.textContent = parseFloat(sliderSmileThreshold.value).toFixed(2);
   if (valFrownThreshold && sliderFrownThreshold)
     valFrownThreshold.textContent = parseFloat(sliderFrownThreshold.value).toFixed(2);
+  if (valPuckerPuffThreshold && sliderPuckerPuffThreshold)
+    valPuckerPuffThreshold.textContent = parseFloat(sliderPuckerPuffThreshold.value).toFixed(2);
   if (valBlinkThresholdL && sliderBlinkThresholdL)
     valBlinkThresholdL.textContent = parseFloat(sliderBlinkThresholdL.value).toFixed(2);
   if (valBlinkThresholdR && sliderBlinkThresholdR)
@@ -1997,6 +2021,8 @@ function updateSliderLabels() {
     valDepthZoom.textContent = `${parseFloat(sliderDepthZoom.value).toFixed(2)}x`;
   if (valPerspectiveAmount && sliderPerspectiveAmount)
     valPerspectiveAmount.textContent = `${parseFloat(sliderPerspectiveAmount.value).toFixed(1)}x`;
+  if (valNoseFlipThreshold && sliderNoseFlipThreshold)
+    valNoseFlipThreshold.textContent = `${parseFloat(sliderNoseFlipThreshold.value).toFixed(0)}\u00B0`;
 
   if (smileThresholdMarker && sliderSmileThreshold) {
     const smilePercent = Math.min(100, Math.round(parseFloat(sliderSmileThreshold.value) * 100));
@@ -2047,6 +2073,7 @@ function collectSettingsFromUI(): SettingsPayload {
       enableSmile: checkboxEnableSmile ? checkboxEnableSmile.checked : true,
       smileThreshold: parseFloat(sliderSmileThreshold?.value || "0.50"),
       frownThreshold: parseFloat(sliderFrownThreshold?.value || "0.40"),
+      puckerPuffThreshold: parseFloat(sliderPuckerPuffThreshold?.value || "0.12"),
       blinkThreshold: parseFloat(sliderBlinkThresholdL?.value || "0.45"),
       blinkThresholdL: parseFloat(sliderBlinkThresholdL?.value || "0.45"),
       blinkThresholdR: parseFloat(sliderBlinkThresholdR?.value || "0.45"),
@@ -2070,7 +2097,7 @@ function collectSettingsFromUI(): SettingsPayload {
       eyeGazeGain: parseFloat(sliderEyeGain?.value || "1.0"),
       gazeDeadzone: activeSettings?.tracking?.gazeDeadzone ?? 0.03,
       browGain: parseFloat(
-        sliderBrowGain?.value !== undefined ? sliderBrowGain.value : "1.5"
+        sliderBrowGain?.value !== undefined ? sliderBrowGain.value : "2.5"
       ),
       yawMultiplier: parseFloat(sliderYawMultiplier?.value || "1.0"),
       pitchMultiplier: parseFloat(sliderPitchMultiplier?.value || "1.0"),
@@ -2082,6 +2109,9 @@ function collectSettingsFromUI(): SettingsPayload {
       perspectiveSkewEnabled: checkboxPerspectiveSkew ? checkboxPerspectiveSkew.checked : true,
       perspectiveSkewAmount: parseFloat(
         sliderPerspectiveAmount?.value !== undefined ? sliderPerspectiveAmount.value : "1.0"
+      ),
+      noseFlipThreshold: parseFloat(
+        sliderNoseFlipThreshold?.value !== undefined ? sliderNoseFlipThreshold.value : "6"
       ),
       calibration: activeSettings?.tracking?.calibration,
     },
@@ -2113,6 +2143,7 @@ function onSliderInput(e?: Event) {
   sliderMouthThreshold,
   sliderSmileThreshold,
   sliderFrownThreshold,
+  sliderPuckerPuffThreshold,
   sliderBlinkThresholdL,
   sliderBlinkThresholdR,
   sliderBlinkSyncDelay,
@@ -2126,6 +2157,7 @@ function onSliderInput(e?: Event) {
   sliderPitchMultiplier,
   sliderDepthZoom,
   sliderPerspectiveAmount,
+  sliderNoseFlipThreshold,
   sliderMicGain,
   sliderNoiseGate,
   sliderDecaySmooth,

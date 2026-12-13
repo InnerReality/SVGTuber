@@ -185,15 +185,17 @@ function extractRawBrowsSample(bs: Record<string, number>): { l: number; r: numb
 export function extractRawFrownClient(
   bs: Record<string, number>,
   wL = 0.5,
-  wR = 0.5
+  wR = 0.5,
+  puckerBaseline = 0
 ): number {
   const rawSmile = (bs.mouthSmileLeft || 0) * wL + (bs.mouthSmileRight || 0) * wR;
   const rawPucker = Math.max(bs.mouthPucker || 0, (bs.mouthFunnel || 0) * 0.75);
+  const puckerExcess = Math.max(0, rawPucker - puckerBaseline);
   const bsFrown = (bs.mouthFrownLeft || 0) * wL + (bs.mouthFrownRight || 0) * wR;
   const geoFrown = (bs.geoFrownLeft || 0) * wL + (bs.geoFrownRight || 0) * wR;
   const nonSmileGate =
     Math.max(0, 1 - rawSmile * 2.5) *
-    Math.max(0, 1 - rawPucker * 1.8) *
+    Math.max(0, 1 - puckerExcess * 1.8) *
     Math.max(0, 1 - (bs.jawOpen || 0) * 2.2);
   const shrugPout = ((bs.mouthShrugLower || 0) * 0.55 + (bs.mouthRollLower || 0) * 0.25) * nonSmileGate;
   return clamp(Math.max(bsFrown, Math.max(geoFrown * 0.80, shrugPout)), 0, 1);
@@ -261,8 +263,15 @@ export function analyzeNeutralStep(samples: CalibrationSample[]): NeutralStepRes
   const neutralMouthJitter = Number(
     Math.max(0, percentile(jawOpens, 0.92) - neutralMouth).toFixed(3)
   );
+  const neutralPucker = Number(
+    median(
+      faceSamples.map((s) =>
+        Math.max(s.blendshapes.mouthPucker || 0, (s.blendshapes.mouthFunnel || 0) * 0.75)
+      )
+    ).toFixed(3)
+  );
   const p90Frown = percentile(
-    faceSamples.map((s) => extractRawFrownClient(s.blendshapes)),
+    faceSamples.map((s) => extractRawFrownClient(s.blendshapes, 0.5, 0.5, neutralPucker)),
     0.9
   );
   const neutralFrown =
@@ -288,13 +297,7 @@ export function analyzeNeutralStep(samples: CalibrationSample[]): NeutralStepRes
     neutralMouthJitter,
     neutralBrowL: Number(median(brows.map((b) => b.l)).toFixed(3)),
     neutralBrowR: Number(median(brows.map((b) => b.r)).toFixed(3)),
-    neutralPucker: Number(
-      median(
-        faceSamples.map((s) =>
-          Math.max(s.blendshapes.mouthPucker || 0, (s.blendshapes.mouthFunnel || 0) * 0.75)
-        )
-      ).toFixed(3)
-    ),
+    neutralPucker,
     neutralFrown,
     neutralCheekPuff: Number(
       median(faceSamples.map((s) => s.blendshapes.cheekPuff || 0)).toFixed(3)

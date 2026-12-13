@@ -96,22 +96,32 @@ func TestEngine_TrackingLoss(t *testing.T) {
 		Present:   true,
 		Yaw:       20.0,
 	}
-	_ = eng.Process(fPresent)
+	outPresent := eng.Process(fPresent)
 
-	// Face lost frame
-	fLost := FaceFrame{
+	// Brief dropout (within the hold window): hold the last known pose instead of
+	// snapping to neutral, so a single missed frame doesn't cause flicker.
+	fBrief := FaceFrame{
 		Timestamp: 1050,
+		Present:   false,
+	}
+	outBrief := eng.Process(fBrief)
+
+	if outBrief.Present != false {
+		t.Errorf("Expected Present=false when tracking is lost")
+	}
+	if math.Abs(outBrief.HeadYaw-outPresent.HeadYaw) > 1e-6 {
+		t.Errorf("Expected HeadYaw to hold at %f during brief loss, got %f", outPresent.HeadYaw, outBrief.HeadYaw)
+	}
+
+	// Sustained loss (beyond the hold window): ease toward neutral.
+	fLost := FaceFrame{
+		Timestamp: 1050 + faceLostHoldMs + 50,
 		Present:   false,
 	}
 	outLost := eng.Process(fLost)
 
-	if outLost.Present != false {
-		t.Errorf("Expected Present=false when tracking is lost")
-	}
-
-	// Should be decaying towards 0
-	if outLost.HeadYaw >= 20.0 {
-		t.Errorf("Expected HeadYaw to decay towards 0, got %f", outLost.HeadYaw)
+	if outLost.HeadYaw >= outPresent.HeadYaw {
+		t.Errorf("Expected HeadYaw to decay towards 0 after sustained loss, got %f", outLost.HeadYaw)
 	}
 }
 
@@ -996,6 +1006,38 @@ func TestEngine_ARKitExpressiveDetectionsAndCalibration(t *testing.T) {
 	}
 }
 
+func TestEngine_PuckerPuffDeadzoneSuppressesRestingDrift(t *testing.T) {
+	tmpDir := t.TempDir()
+	cfgPath := filepath.Join(tmpDir, "settings.json")
+	cfgMgr, err := config.NewManager(cfgPath)
+	if err != nil {
+		t.Fatalf("Failed to init config manager: %v", err)
+	}
+	_ = cfgMgr.SetCalibration(config.CalibrationProfile{
+		Calibrated:       true,
+		NeutralPucker:    0.10,
+		NeutralCheekPuff: 0.05,
+	})
+	eng := NewEngine(cfgMgr)
+
+	// Small fluctuations just above the neutral baseline must be tared to 0 by the
+	// pucker/puff deadzone so the avatar's mouth does not drift while at rest.
+	var drift ParamFrame
+	for i := 1; i <= 12; i++ {
+		drift = eng.Process(FaceFrame{
+			Timestamp: float64(1000 + i*33),
+			Present:   true,
+			Blendshapes: map[string]float64{
+				"mouthPucker": 0.16, // calibrateUnipolar -> ~0.067, inside the pucker deadzone
+				"cheekPuff":   0.10, // calibrateUnipolar*1.8 -> ~0.095, inside the puff deadzone
+			},
+		})
+	}
+	if drift.MouthPucker > 0.01 || drift.CheekPuff > 0.01 {
+		t.Errorf("Expected resting pucker/puff drift to be suppressed to 0, got Pucker=%v Puff=%v", drift.MouthPucker, drift.CheekPuff)
+	}
+}
+
 func TestFuseBlinkScoreWithSquint_SuppressesSmileFalseBlink(t *testing.T) {
 	// Big smile/laugh pushes cheeks up: blendshapeBlink spikes to 0.52, eyeSquint=0.45, smile=0.65,
 	// while 3D geometric EAR shows the eye is actually open (earBlink=0.14).
@@ -1125,6 +1167,56 @@ func TestEngine_RestingFrownCalibrationAndCustomThreshold(t *testing.T) {
 	}
 }
 
+func TestEngine_FullLipsFrownNotGatedByRestingPucker(t *testing.T) {
+	tmpDir := t.TempDir()
+	cfgPath := filepath.Join(tmpDir, "settings.json")
+	cfgMgr, err := config.NewManager(cfgPath)
+	if err != nil {
+		t.Fatalf("Failed to init config manager: %v", err)
+	}
+	eng := NewEngine(cfgMgr)
+
+	// User with naturally full lips: resting mouthPucker is high (0.35) and the
+	// lower lip already shrugs/rolls a little at rest.
+	resting := FaceFrame{
+		Timestamp: 1000,
+		Present:   true,
+		Blendshapes: map[string]float64{
+			"mouthPucker":     0.35,
+			"mouthFrownLeft":  0.04,
+			"mouthFrownRight": 0.04,
+			"geoFrownLeft":    0.26,
+			"geoFrownRight":   0.26,
+			"mouthShrugLower": 0.28,
+			"mouthRollLower":  0.18,
+		},
+	}
+	_ = eng.Process(resting)
+	eng.Calibrate()
+
+	// Pressing the lips (higher shrug/roll) WITHOUT changing pucker must register as a
+	// frown instead of being suppressed by the resting pucker gate.
+	var out ParamFrame
+	for i := 1; i <= 8; i++ {
+		out = eng.Process(FaceFrame{
+			Timestamp: float64(1000 + i*33),
+			Present:   true,
+			Blendshapes: map[string]float64{
+				"mouthPucker":     0.35,
+				"mouthFrownLeft":  0.05,
+				"mouthFrownRight": 0.05,
+				"geoFrownLeft":    0.30,
+				"geoFrownRight":   0.30,
+				"mouthShrugLower": 0.55,
+				"mouthRollLower":  0.30,
+			},
+		})
+	}
+	if out.Frown <= 0.2 {
+		t.Errorf("Expected pressing lips to register a frown despite high resting pucker, got Frown=%v", out.Frown)
+	}
+}
+
 func TestEngine_PoseSmoothingReducesRestingJitter(t *testing.T) {
 	measureVariance := func(smoothing float64) (float64, float64) {
 		tmpCfg := filepath.Join(t.TempDir(), "cfg.json")
@@ -1215,6 +1307,3 @@ func TestEngine_ResetCalibrationViaConfigManager(t *testing.T) {
 		t.Fatalf("Expected HeadYaw to return toward +15° after config reset cleared calibration, got %v", uncalOut.HeadYaw)
 	}
 }
-
-
-

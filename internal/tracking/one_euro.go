@@ -131,14 +131,15 @@ type PoseFilter struct {
 }
 
 // NewPoseFilter initializes a full set of 1€ filters tuned for physical units:
-// degree-space head rotations use calm resting minCutoff (0.80 Hz) with moderate speed beta (0.012)
-// so resting landmark noise and profile PnP spikes stay smooth while normal turns remain responsive,
-// and normalized [0..1] blendshapes use unit-matched beta (0.25-0.50) for snappy expressions/syllables.
+// head yaw uses a fast resting minCutoff (4.0 Hz), pitch uses 6.0 Hz, and roll tilt uses 2.0 Hz
+// with a strong speed beta (0.040) so fast head shakes and slow head tilts are tracked with minimal
+// lag while resting landmark noise stays smooth, and normalized [0..1] blendshapes use unit-matched
+// beta (0.25-0.50) for snappy expressions/syllables.
 func NewPoseFilter() *PoseFilter {
 	pf := &PoseFilter{
-		yaw:         NewOneEuroFilter(0.80, 0.012, 1.0),
-		pitch:       NewOneEuroFilter(0.80, 0.012, 1.0),
-		roll:        NewOneEuroFilter(0.80, 0.012, 1.0),
+		yaw:         NewOneEuroFilter(4.0, 0.040, 1.0),
+		pitch:       NewOneEuroFilter(10.0, 0.040, 1.0),
+		roll:        NewOneEuroFilter(2.0, 0.040, 1.0),
 		x:           NewOneEuroFilter(0.75, 0.25, 1.0),
 		y:           NewOneEuroFilter(0.75, 0.25, 1.0),
 		z:           NewOneEuroFilter(0.75, 0.25, 1.0),
@@ -178,9 +179,9 @@ func (pf *PoseFilter) SetPoseSmoothing(poseSmoothing float64) {
 	s := math.Max(0.15, math.Min(5.0, poseSmoothing))
 	exprS := math.Sqrt(s)
 
-	pf.yaw.minCutoff = 0.80 / s
-	pf.pitch.minCutoff = 0.80 / s
-	pf.roll.minCutoff = 0.80 / s
+	pf.yaw.minCutoff = 4.0 / s
+	pf.pitch.minCutoff = 10.0 / s
+	pf.roll.minCutoff = 2.0 / s
 	pf.x.minCutoff = 0.75 / s
 	pf.y.minCutoff = 0.75 / s
 	pf.z.minCutoff = 0.75 / s

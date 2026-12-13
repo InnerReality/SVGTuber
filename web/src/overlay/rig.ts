@@ -40,7 +40,10 @@ export interface RigBinding {
   _isBodyRoot?: boolean;
   _isBackOfHead?: boolean;
   _bilateralWide?: boolean;
+  _isNose?: boolean;
+  _noseFlipped?: boolean;
   _neckLever?: number;
+  _neckBaseY?: number;
   _headSocketY?: number;
   _mirrorSign?: 1 | -1;
   _partRole?: PartRole25D;
@@ -714,6 +717,11 @@ export function classifyRigBindings25D(
     } else if ((hasDist && !isHairLike) || isNoseOrSnout) {
       b._partRole = "face_dist";
       b._scaleCy = b.cy;
+      // Detect a nose so it can horizontally mirror (flip left-right) as the head yaws,
+      // keeping its asymmetric shading on the lit side of the turn.
+      b._isNose = Boolean(
+        b.el.querySelector('[id*="Nose" i], [id*="nose" i], [inkscape\\:label*="Nose" i], [data-name*="Nose" i]')
+      );
       // Also auto-bind any unbound Nostril sub-elements inside this snout group for 3D muzzle curvature
       const nostrils = b.el.querySelectorAll<SVGGraphicsElement>('[id*="Nostril" i], [id*="nostril" i]');
       nostrils.forEach((nEl) => {
@@ -760,6 +768,26 @@ export function classifyRigBindings25D(
       b._partRole = "face_mouth";
     } else {
       b._partRole = "face_feature";
+    }
+  }
+
+  // Record the cervical neck base (bottom of the neck) so head tilt pivots around the
+  // actual neck base instead of the mid-neck socket, which otherwise looks awkward.
+  let neckBaseY: number | null = null;
+  for (const nb of bindings) {
+    if (nb._partRole === "neck" && nb.bbox && nb.bbox.height > 0) {
+      const baseY = nb.bbox.y + nb.bbox.height;
+      if (neckBaseY === null || baseY > neckBaseY) neckBaseY = baseY;
+    }
+  }
+  if (neckBaseY !== null) {
+    for (const hb of bindings) {
+      if (!hb._isHeadRoot) continue;
+      hb._neckBaseY = neckBaseY;
+      const leverDist = Math.max(0, neckBaseY - hb.cy);
+      if (leverDist > 0) {
+        hb._neckLever = Math.min(leverDist * 0.9, headHeight * 0.7);
+      }
     }
   }
 
@@ -843,7 +871,7 @@ export function compute25DPerspective(opts: Perspective25DOptions): Perspective2
       const alreadyBackTy = effPitch * Math.min(0, opts.distFactor || 0) * 1.6;
       extraTx += -sinDPhi * headRx * 0.18 - alreadyBackTx * blendAmt;
       extraTy += -sinDTheta * headRy * 0.14 - alreadyBackTy * blendAmt;
-      sx *= Math.max(0.88, 1 - (1 - cosDPhi) * 0.45);
+      sx *= Math.max(0.94, 1 - (1 - cosDPhi) * 0.22);
     } else if (role === "hair_front") {
       // Forehead crown & bangs wrap forward across the upper sphere shell (accounting for any existing [Dist] shift).
       const df = Math.max(0, opts.distFactor || 0);
@@ -859,8 +887,8 @@ export function compute25DPerspective(opts: Perspective25DOptions): Perspective2
       const remTy = targetTy - alreadyDistTy * blendAmt;
       extraTy += targetTy >= 0 ? Math.max(minAddTy, remTy) : Math.min(minAddTy, remTy);
 
-      sx *= Math.max(0.82, 1 - (1 - cosDPhi) * 1.15);
-      sy *= Math.max(0.86, 1 - (1 - cosDTheta) * 0.85);
+      sx *= Math.max(0.92, 1 - (1 - cosDPhi) * 0.55);
+      sy *= Math.max(0.90, 1 - (1 - cosDTheta) * 0.55);
       skewY += -sinYaw * sinPitch * 1.8 * amt;
     } else if (role === "side_hair") {
       // Temple-framing side locks & braids: leading side lock hugs & foreshortens at the far temple,
@@ -873,7 +901,7 @@ export function compute25DPerspective(opts: Perspective25DOptions): Perspective2
       const targetTy = headRy * 0.24 * sinDTheta;
       extraTy += targetTy - alreadyDistTy * blendAmt;
       if (side * sinDPhi >= 0) {
-        sx *= Math.max(0.66, 1 - Math.abs(side * sinDPhi) * 1.05);
+        sx *= Math.max(0.90, 1 - Math.abs(side * sinDPhi) * 0.35);
       } else {
         sx *= Math.min(1.10, 1 + Math.abs(side * sinDPhi) * 0.28);
       }
@@ -914,12 +942,12 @@ export function compute25DPerspective(opts: Perspective25DOptions): Perspective2
         skewY += -sinYaw * sinPitch * 2.2 * amt;
       }
     } else if (role === "face_dist") {
-      // Protruding nose / snout / muzzle on the outer spherical shell (ρ_x ≈ 0.60),
+      // Protruding nose / snout / muzzle on the outer spherical shell (ρ_x ≈ 0.78),
       // blending seamlessly with any explicit [Dist] parallax already on the group.
       const df = opts.distFactor !== undefined ? Math.max(0, opts.distFactor) : 0;
       const alreadyDistTx = effYaw * df * 2.2;
       const alreadyDistTy = effPitch * df * 1.6;
-      const targetTx = headRx * 0.60 * sinDPhi;
+      const targetTx = headRx * 0.78 * sinDPhi;
       const minAddTx = sinYaw * (Math.max(0.08, df) * 8.0) * amt;
       const remTx = targetTx - alreadyDistTx * blendAmt;
       extraTx += targetTx >= 0 ? Math.max(minAddTx, remTx) : Math.min(minAddTx, remTx);

@@ -168,7 +168,7 @@
         <ellipse id="Cheek_Warmth_L" cx="316" cy="353" rx="24" ry="13" fill="#f0937b" opacity="0.24"/>
         <ellipse id="Cheek_Warmth_R" cx="484" cy="353" rx="24" ry="13" fill="#f0937b" opacity="0.24"/>
       </g>
-      <g id="Expr_Blush_Group" data-name="Expr_Blush_Group [Expression {name: blush}] [Fade {when: isBlush || smile &gt; 0.65; from: 0.0; to: 0.85; duration: 280ms}]" inkscape:label="Expr_Blush_Group [Expression {name: blush}] [Fade {when: isBlush || smile &gt; 0.65; from: 0.0; to: 0.85; duration: 280ms}]" style="display: none; opacity: 0;">
+      <g id="Expr_Blush_Group" data-name="Expr_Blush_Group [Expression {name: blush}] [Fade {param: smile; from: 0.0; to: 0.85; duration: 350ms}]" inkscape:label="Expr_Blush_Group [Expression {name: blush}] [Fade {param: smile; from: 0.0; to: 0.85; duration: 350ms}]" style="display: none; opacity: 0;">
         <ellipse id="Blush_Oval_L" cx="316" cy="350" rx="28" ry="14" fill="#f43f5e" opacity="0.42"/>
         <ellipse id="Blush_Oval_R" cx="484" cy="350" rx="28" ry="14" fill="#f43f5e" opacity="0.42"/>
         <path id="Blush_Lines" d="M304 354 L312 344 M316 355 L324 345 M476 355 L484 345 M488 354 L496 344" fill="none" stroke="#e11d48" stroke-width="2.2" stroke-linecap="round" stroke-miterlimit="10" opacity="0.55"/>

@@ -14,35 +14,35 @@ import (
 // CalibrationProfile stores the user's calibrated neutral pose, open/closed eye range (for glasses),
 // gaze center, and asymmetric smile weights so calibration persists across restarts.
 type CalibrationProfile struct {
-	Calibrated   bool    `json:"calibrated"`
-	NeutralYaw   float64 `json:"neutralYaw"`
-	NeutralPitch float64 `json:"neutralPitch"`
-	NeutralRoll  float64 `json:"neutralRoll"`
-	NeutralX     float64 `json:"neutralX"`
-	NeutralY     float64 `json:"neutralY"`
-	NeutralZ     float64 `json:"neutralZ"`
-	NeutralEyeX  float64 `json:"neutralEyeX"`
-	NeutralEyeY  float64 `json:"neutralEyeY"`
-	NeutralSmile     float64 `json:"neutralSmile"`
-	NeutralMouth     float64 `json:"neutralMouth"`
-	NeutralBrowL     float64 `json:"neutralBrowL"`
-	NeutralBrowR     float64 `json:"neutralBrowR"`
-	NeutralPucker    float64 `json:"neutralPucker"`
-	NeutralFrown     float64 `json:"neutralFrown"`
-	NeutralCheekPuff float64 `json:"neutralCheekPuff"`
-	NeutralNoseSneer float64 `json:"neutralNoseSneer"`
-	NeutralJawX      float64 `json:"neutralJawX"`
+	Calibrated       bool                 `json:"calibrated"`
+	NeutralYaw       float64              `json:"neutralYaw"`
+	NeutralPitch     float64              `json:"neutralPitch"`
+	NeutralRoll      float64              `json:"neutralRoll"`
+	NeutralX         float64              `json:"neutralX"`
+	NeutralY         float64              `json:"neutralY"`
+	NeutralZ         float64              `json:"neutralZ"`
+	NeutralEyeX      float64              `json:"neutralEyeX"`
+	NeutralEyeY      float64              `json:"neutralEyeY"`
+	NeutralSmile     float64              `json:"neutralSmile"`
+	NeutralMouth     float64              `json:"neutralMouth"`
+	NeutralBrowL     float64              `json:"neutralBrowL"`
+	NeutralBrowR     float64              `json:"neutralBrowR"`
+	NeutralPucker    float64              `json:"neutralPucker"`
+	NeutralFrown     float64              `json:"neutralFrown"`
+	NeutralCheekPuff float64              `json:"neutralCheekPuff"`
+	NeutralNoseSneer float64              `json:"neutralNoseSneer"`
+	NeutralJawX      float64              `json:"neutralJawX"`
 	NeutralSquintL   float64              `json:"neutralSquintL"`
 	NeutralSquintR   float64              `json:"neutralSquintR"`
 	NeutralPitchHz   float64              `json:"neutralPitchHz"`          // Calibrated natural speaking voice fundamental pitch in Hz (default: 165)
 	VowelFormants    map[string][]float64 `json:"vowelFormants,omitempty"` // Optional calibrated [F1, F2] formant centroids in Hz per vowel ("A","I","U","E","O")
 	BlinkOpenL       float64              `json:"blinkOpenL"`              // Resting open-eye floor (default: 0.0)
-	BlinkOpenR       float64 `json:"blinkOpenR"`   // Resting open-eye floor (default: 0.0)
-	BlinkClosedL     float64 `json:"blinkClosedL"` // Natural blink ceiling (default: 1.0)
-	BlinkClosedR     float64 `json:"blinkClosedR"` // Natural blink ceiling (default: 1.0)
-	GlareAssist      bool    `json:"glareAssist"`  // Couple clearer eye when one lens has reflection glare
-	SmileWeightL     float64 `json:"smileWeightL"` // Left mouth corner weight (default: 0.5)
-	SmileWeightR     float64 `json:"smileWeightR"` // Right mouth corner weight (default: 0.5)
+	BlinkOpenR       float64              `json:"blinkOpenR"`              // Resting open-eye floor (default: 0.0)
+	BlinkClosedL     float64              `json:"blinkClosedL"`            // Natural blink ceiling (default: 1.0)
+	BlinkClosedR     float64              `json:"blinkClosedR"`            // Natural blink ceiling (default: 1.0)
+	GlareAssist      bool                 `json:"glareAssist"`             // Couple clearer eye when one lens has reflection glare
+	SmileWeightL     float64              `json:"smileWeightL"`            // Left mouth corner weight (default: 0.5)
+	SmileWeightR     float64              `json:"smileWeightR"`            // Right mouth corner weight (default: 0.5)
 }
 
 // DefaultCalibrationProfile returns an uncalibrated profile with full [0..1] eye range and balanced smile weights.
@@ -59,64 +59,66 @@ func DefaultCalibrationProfile() CalibrationProfile {
 
 // TrackingSettings contains tunable multipliers and thresholds for avatar tracking.
 type TrackingSettings struct {
-	MouthGain            float64            `json:"mouthGain"`            // Multiplier on raw jawOpen (default: 1.4)
-	MouthThreshold       float64            `json:"mouthThreshold"`       // Open mouth trigger threshold (default: 0.08)
-	BlinkThreshold       float64            `json:"blinkThreshold"`       // Closed eye trigger threshold (legacy fallback, default: 0.45)
-	BlinkThresholdL      float64            `json:"blinkThresholdL"`      // Left eye closed trigger threshold (default: 0.45)
-	BlinkThresholdR      float64            `json:"blinkThresholdR"`      // Right eye closed trigger threshold (default: 0.45)
-	BlinkSyncDelayMs     float64            `json:"blinkSyncDelayMs"`     // Window to synchronize bilateral blinks in ms (default: 50.0)
-	WinkIsBlink          bool               `json:"winkIsBlink"`          // When true, closing either eye closes both eyes (default: false)
-	StabilizeBlink       bool               `json:"stabilizeBlink"`       // Stabilize blinks and suppress head-turn foreshortening winks (default: true)
-	BlinkMaxHeadYaw      float64            `json:"blinkMaxHeadYaw"`      // Head yaw cutoff in degrees beyond which far-side eye mirrors camera-side eye (default: 25.0)
-	SmileThreshold       float64            `json:"smileThreshold"`       // Smile trigger threshold (default: 0.50)
-	EnableSmile          bool               `json:"enableSmile"`          // Enable smile expression tracking (default: true)
-	FrownThreshold       float64            `json:"frownThreshold"`       // Frown trigger threshold (default: 0.40)
-	EyeGazeGain          float64            `json:"eyeGazeGain"`          // Multiplier on pupil gaze range (default: 1.0)
-	GazeDeadzone         float64            `json:"gazeDeadzone"`         // Deadzone to suppress lens-glare iris jitter (default: 0.03)
-	BrowGain             float64            `json:"browGain"`             // Multiplier on eyebrow raise/furrow range (default: 1.5)
-	YawMultiplier        float64            `json:"yawMultiplier"`        // Head yaw rotation sensitivity (default: 1.0)
-	PitchMultiplier      float64            `json:"pitchMultiplier"`      // Head pitch rotation sensitivity (default: 1.0)
-	RollMultiplier       float64            `json:"rollMultiplier"`       // Head roll tilt sensitivity (default: 1.0)
-	PoseSmoothing        float64            `json:"poseSmoothing"`        // Smoothing strength multiplier (default: 1.0)
-	AutoBlink            bool               `json:"autoBlink"`            // Autonomous natural blinking (default: true)
-	AutoBlinkMode        string             `json:"autoBlinkMode"`        // "always", "face_lost_only", "tracked_only" (default: "always")
-	AutoBlinkIntervalSec float64            `json:"autoBlinkIntervalSec"` // Interval between auto-blinks in seconds (default: 4.0)
-	AutoGaze             bool               `json:"autoGaze"`             // Autonomous subtle eye gaze saccades (default: true)
-	AutoGazeMode         string             `json:"autoGazeMode"`         // "always", "face_lost_only", "tracked_only" (default: "always")
-	AutoGazeRange        float64            `json:"autoGazeRange"`        // Scale multiplier on gaze micro-movements (default: 1.0)
-	AutoTilt             bool               `json:"autoTilt"`             // Autonomous gentle head tilt and sway (default: true)
-	AutoTiltMode         string             `json:"autoTiltMode"`         // "always", "face_lost_only", "tracked_only" (default: "always")
-	AutoTiltAmount       float64            `json:"autoTiltAmount"`       // Scale multiplier on head sway/tilt (default: 1.0)
-	PhysicsEnabled       bool               `json:"physicsEnabled"`       // Enable secondary spring physics and sway (default: true)
-	PhysicsAmount        float64            `json:"physicsAmount"`        // Multiplier on physics spring/sway displacement (default: 1.0)
-	DepthZoomAmount      float64            `json:"depthZoomAmount"`      // Head depth (headZ) lean-in/lean-back avatar zoom amount (default: 0.25)
-	PerspectiveSkewEnabled bool             `json:"perspectiveSkewEnabled"` // Enable 2.5D head perspective skew and foreshortening (default: false)
-	PerspectiveSkewAmount  float64          `json:"perspectiveSkewAmount"`  // Intensity multiplier on 2.5D head perspective skew/scale (default: 1.0)
-	Calibration          CalibrationProfile `json:"calibration"`          // Persisted user face/glasses/setup calibration profile
+	MouthGain              float64            `json:"mouthGain"`              // Multiplier on raw jawOpen (default: 1.4)
+	MouthThreshold         float64            `json:"mouthThreshold"`         // Open mouth trigger threshold (default: 0.08)
+	BlinkThreshold         float64            `json:"blinkThreshold"`         // Closed eye trigger threshold (legacy fallback, default: 0.45)
+	BlinkThresholdL        float64            `json:"blinkThresholdL"`        // Left eye closed trigger threshold (default: 0.45)
+	BlinkThresholdR        float64            `json:"blinkThresholdR"`        // Right eye closed trigger threshold (default: 0.45)
+	BlinkSyncDelayMs       float64            `json:"blinkSyncDelayMs"`       // Window to synchronize bilateral blinks in ms (default: 50.0)
+	WinkIsBlink            bool               `json:"winkIsBlink"`            // When true, closing either eye closes both eyes (default: false)
+	StabilizeBlink         bool               `json:"stabilizeBlink"`         // Stabilize blinks and suppress head-turn foreshortening winks (default: true)
+	BlinkMaxHeadYaw        float64            `json:"blinkMaxHeadYaw"`        // Head yaw cutoff in degrees beyond which far-side eye mirrors camera-side eye (default: 25.0)
+	SmileThreshold         float64            `json:"smileThreshold"`         // Smile trigger threshold (default: 0.50)
+	EnableSmile            bool               `json:"enableSmile"`            // Enable smile expression tracking (default: true)
+	FrownThreshold         float64            `json:"frownThreshold"`         // Frown trigger threshold (default: 0.40)
+	PuckerPuffThreshold    float64            `json:"puckerPuffThreshold"`    // Deadzone taring resting pucker/puff noise to zero (default: 0.12)
+	EyeGazeGain            float64            `json:"eyeGazeGain"`            // Multiplier on pupil gaze range (default: 1.0)
+	GazeDeadzone           float64            `json:"gazeDeadzone"`           // Deadzone to suppress lens-glare iris jitter (default: 0.03)
+	BrowGain               float64            `json:"browGain"`               // Multiplier on eyebrow raise/furrow range (default: 2.5)
+	YawMultiplier          float64            `json:"yawMultiplier"`          // Head yaw rotation sensitivity (default: 1.0)
+	PitchMultiplier        float64            `json:"pitchMultiplier"`        // Head pitch rotation sensitivity (default: 1.0)
+	RollMultiplier         float64            `json:"rollMultiplier"`         // Head roll tilt sensitivity (default: 1.0)
+	PoseSmoothing          float64            `json:"poseSmoothing"`          // Smoothing strength multiplier (default: 1.0)
+	AutoBlink              bool               `json:"autoBlink"`              // Autonomous natural blinking (default: true)
+	AutoBlinkMode          string             `json:"autoBlinkMode"`          // "always", "face_lost_only", "tracked_only" (default: "always")
+	AutoBlinkIntervalSec   float64            `json:"autoBlinkIntervalSec"`   // Interval between auto-blinks in seconds (default: 4.0)
+	AutoGaze               bool               `json:"autoGaze"`               // Autonomous subtle eye gaze saccades (default: true)
+	AutoGazeMode           string             `json:"autoGazeMode"`           // "always", "face_lost_only", "tracked_only" (default: "always")
+	AutoGazeRange          float64            `json:"autoGazeRange"`          // Scale multiplier on gaze micro-movements (default: 1.0)
+	AutoTilt               bool               `json:"autoTilt"`               // Autonomous gentle head tilt and sway (default: true)
+	AutoTiltMode           string             `json:"autoTiltMode"`           // "always", "face_lost_only", "tracked_only" (default: "always")
+	AutoTiltAmount         float64            `json:"autoTiltAmount"`         // Scale multiplier on head sway/tilt (default: 1.0)
+	PhysicsEnabled         bool               `json:"physicsEnabled"`         // Enable secondary spring physics and sway (default: true)
+	PhysicsAmount          float64            `json:"physicsAmount"`          // Multiplier on physics spring/sway displacement (default: 1.0)
+	DepthZoomAmount        float64            `json:"depthZoomAmount"`        // Head depth (headZ) lean-in/lean-back avatar zoom amount (default: 0.25)
+	PerspectiveSkewEnabled bool               `json:"perspectiveSkewEnabled"` // Enable 2.5D head perspective skew and foreshortening (default: false)
+	PerspectiveSkewAmount  float64            `json:"perspectiveSkewAmount"`  // Intensity multiplier on 2.5D head perspective skew/scale (default: 1.0)
+	NoseFlipThreshold      float64            `json:"noseFlipThreshold"`      // Head yaw (deg) at which the nose stick-flips left/right (default: 6.0)
+	Calibration            CalibrationProfile `json:"calibration"`            // Persisted user face/glasses/setup calibration profile
 }
 
 // AudioSettings contains microphone lip-sync and blending configuration.
 type AudioSettings struct {
-	Mode        string  `json:"mode"`        // "hybrid", "camera", "audio" (default: "hybrid")
-	MicGain     float64 `json:"micGain"`     // Multiplier on raw mic volume (default: 1.5)
-	NoiseGate   float64 `json:"noiseGate"`   // Threshold below which input is silence (default: 0.04)
+	Mode         string  `json:"mode"`         // "hybrid", "camera", "audio" (default: "hybrid")
+	MicGain      float64 `json:"micGain"`      // Multiplier on raw mic volume (default: 1.5)
+	NoiseGate    float64 `json:"noiseGate"`    // Threshold below which input is silence (default: 0.04)
 	DecaySmooth  float64 `json:"decaySmooth"`  // Envelope release smoothing (default: 0.1)
 	BounceAmount float64 `json:"bounceAmount"` // Multiplier on voice-reactive bounce height and squash (default: 1.0)
 }
 
 // AccessoryConfig represents an external SVG accessory attachment.
 type AccessoryConfig struct {
-	ID       string  `json:"id"`               // Unique identifier, e.g. "sunglasses"
-	File     string  `json:"file"`             // Relative filename in accessories/ directory
-	Name     string  `json:"name,omitempty"`   // User-friendly display name
-	Target   string  `json:"target,omitempty"` // Anchor element ID in avatar SVG (e.g. "layer_head", "head")
-	X        float64 `json:"x"`                // Horizontal offset in pixels
-	Y        float64 `json:"y"`                // Vertical offset in pixels
-	ScaleX   float64 `json:"scaleX"`           // Horizontal scale/stretch (default: 1.0)
-	ScaleY   float64 `json:"scaleY"`           // Vertical scale/stretch (default: 1.0)
-	Rotation float64 `json:"rotation"`         // Rotation degrees
-	Order      string  `json:"order,omitempty"`  // Layer order: "front" (default) or "back"
-	Enabled    bool    `json:"enabled"`          // Whether accessory is equipped
+	ID         string  `json:"id"`                   // Unique identifier, e.g. "sunglasses"
+	File       string  `json:"file"`                 // Relative filename in accessories/ directory
+	Name       string  `json:"name,omitempty"`       // User-friendly display name
+	Target     string  `json:"target,omitempty"`     // Anchor element ID in avatar SVG (e.g. "layer_head", "head")
+	X          float64 `json:"x"`                    // Horizontal offset in pixels
+	Y          float64 `json:"y"`                    // Vertical offset in pixels
+	ScaleX     float64 `json:"scaleX"`               // Horizontal scale/stretch (default: 1.0)
+	ScaleY     float64 `json:"scaleY"`               // Vertical scale/stretch (default: 1.0)
+	Rotation   float64 `json:"rotation"`             // Rotation degrees
+	Order      string  `json:"order,omitempty"`      // Layer order: "front" (default) or "back"
+	Enabled    bool    `json:"enabled"`              // Whether accessory is equipped
 	Expression string  `json:"expression,omitempty"` // Optional trigger expression (e.g. "sweat", "blush", or empty for always)
 }
 
@@ -143,39 +145,41 @@ func DefaultSettings() Settings {
 		Version: 3,
 		Port:    DefaultPort,
 		Tracking: TrackingSettings{
-			MouthGain:        1.4,
-			MouthThreshold:   0.08,
-			BlinkThreshold:   0.45,
-			BlinkThresholdL:  0.45,
-			BlinkThresholdR:  0.45,
-			BlinkSyncDelayMs: 50.0,
-			WinkIsBlink:      false,
-			StabilizeBlink:   true,
-			BlinkMaxHeadYaw:  25.0,
-			SmileThreshold:       0.50,
-			EnableSmile:          true,
-			FrownThreshold:       0.40,
-			EyeGazeGain:          1.0,
-			GazeDeadzone:         0.03,
-			BrowGain:             1.5,
-			YawMultiplier:        1.0,
-			PitchMultiplier:      1.0,
-			RollMultiplier:       1.0,
-			PoseSmoothing:        1.0,
-			AutoBlink:            true,
-			AutoBlinkMode:        "always",
-			AutoBlinkIntervalSec: 4.0,
-			AutoGaze:             true,
-			AutoGazeMode:         "always",
-			AutoGazeRange:        1.0,
-			AutoTilt:             true,
-			AutoTiltMode:         "always",
-			AutoTiltAmount:       1.0,
+			MouthGain:              1.4,
+			MouthThreshold:         0.08,
+			BlinkThreshold:         0.45,
+			BlinkThresholdL:        0.45,
+			BlinkThresholdR:        0.45,
+			BlinkSyncDelayMs:       50.0,
+			WinkIsBlink:            false,
+			StabilizeBlink:         true,
+			BlinkMaxHeadYaw:        25.0,
+			SmileThreshold:         0.50,
+			EnableSmile:            true,
+			FrownThreshold:         0.40,
+			PuckerPuffThreshold:    0.12,
+			EyeGazeGain:            1.0,
+			GazeDeadzone:           0.03,
+			BrowGain:               2.5,
+			YawMultiplier:          1.0,
+			PitchMultiplier:        1.0,
+			RollMultiplier:         1.0,
+			PoseSmoothing:          1.0,
+			AutoBlink:              true,
+			AutoBlinkMode:          "always",
+			AutoBlinkIntervalSec:   4.0,
+			AutoGaze:               true,
+			AutoGazeMode:           "always",
+			AutoGazeRange:          1.0,
+			AutoTilt:               true,
+			AutoTiltMode:           "always",
+			AutoTiltAmount:         1.0,
 			PhysicsEnabled:         true,
 			PhysicsAmount:          1.0,
 			DepthZoomAmount:        0.25,
 			PerspectiveSkewEnabled: true,
 			PerspectiveSkewAmount:  1.0,
+			NoseFlipThreshold:      6.0,
 			Calibration:            DefaultCalibrationProfile(),
 		},
 		Audio: AudioSettings{
@@ -751,7 +755,7 @@ func (m *Manager) Load() error {
 		s.Tracking.EyeGazeGain = 1.0
 	}
 	if s.Tracking.BrowGain <= 0 {
-		s.Tracking.BrowGain = 1.5
+		s.Tracking.BrowGain = 2.5
 	}
 	if s.Tracking.YawMultiplier <= 0 {
 		s.Tracking.YawMultiplier = 1.0
@@ -815,6 +819,15 @@ func (m *Manager) Load() error {
 	}
 	if s.Tracking.GazeDeadzone < 0 || (s.Tracking.GazeDeadzone == 0 && !strings.Contains(string(data), "gazeDeadzone")) {
 		s.Tracking.GazeDeadzone = 0.03
+	}
+	if s.Tracking.PuckerPuffThreshold < 0 || (s.Tracking.PuckerPuffThreshold == 0 && !strings.Contains(string(data), "puckerPuffThreshold")) {
+		s.Tracking.PuckerPuffThreshold = 0.12
+	}
+	if s.Tracking.NoseFlipThreshold < 0 || (s.Tracking.NoseFlipThreshold == 0 && !strings.Contains(string(data), "noseFlipThreshold")) {
+		s.Tracking.NoseFlipThreshold = 6.0
+	}
+	if s.Tracking.NoseFlipThreshold > 45 {
+		s.Tracking.NoseFlipThreshold = 45
 	}
 	sanitizeCalibrationProfile(&s.Tracking.Calibration)
 

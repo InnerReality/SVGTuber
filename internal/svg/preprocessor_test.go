@@ -43,6 +43,33 @@ func TestParseTransform(t *testing.T) {
 			t.Errorf("Expected (10, 10), got (%v, %v)", x, y)
 		}
 	})
+
+	t.Run("skewY", func(t *testing.T) {
+		m := ParseTransform("skewY(45)")
+		x, y := m.TransformPoint(10, 0)
+		if math.Abs(x-10) > 1e-4 || math.Abs(y-10) > 1e-4 {
+			t.Errorf("Expected (10, 10), got (%v, %v)", x, y)
+		}
+	})
+}
+
+func TestTransformArcParams(t *testing.T) {
+	// A circle (rx == ry) rotated 45 deg under a non-uniform scale(2,1) becomes an
+	// axis-aligned ellipse with semi-axes 20 and 10 and zero rotation.
+	rx, ry, rot, sweep := transformArcParams(10, 10, 45, "0", Matrix2D{A: 2, B: 0, C: 0, D: 1, E: 0, F: 0})
+	if math.Abs(rx-20) > 1e-3 || math.Abs(ry-10) > 1e-3 || math.Abs(rot) > 1e-3 {
+		t.Errorf("Expected rotated circle to flatten to rx=20 ry=10 rot=0, got rx=%v ry=%v rot=%v", rx, ry, rot)
+	}
+	if sweep != "0" {
+		t.Errorf("Expected sweep flag to be preserved under positive determinant, got %q", sweep)
+	}
+
+	// A reflection (negative determinant) must flip the sweep flag so the arc still
+	// traces the mirrored side of the ellipse.
+	_, _, _, sweepReflected := transformArcParams(10, 10, 0, "1", Matrix2D{A: -1, B: 0, C: 0, D: 1, E: 0, F: 0})
+	if sweepReflected != "0" {
+		t.Errorf("Expected sweep flag to flip to 0 under reflection, got %q", sweepReflected)
+	}
 }
 
 func TestTransformPathD(t *testing.T) {
@@ -142,4 +169,3 @@ func TestPreprocessSVG_TextTransform(t *testing.T) {
 		t.Errorf("Expected text transform with 256.391 to be preserved, but it was lost in output:\n%s", outStr)
 	}
 }
-

@@ -587,6 +587,9 @@ function classifyRigBindings25D(svg, bindings, fallbackCenter) {
     } else if (hasDist && !isHairLike || isNoseOrSnout) {
       b._partRole = "face_dist";
       b._scaleCy = b.cy;
+      b._isNose = Boolean(
+        b.el.querySelector('[id*="Nose" i], [id*="nose" i], [inkscape\\:label*="Nose" i], [data-name*="Nose" i]')
+      );
       const nostrils = b.el.querySelectorAll('[id*="Nostril" i], [id*="nostril" i]');
       nostrils.forEach((nEl) => {
         if (bindings.some((existing) => existing.el === nEl)) return;
@@ -633,6 +636,23 @@ function classifyRigBindings25D(svg, bindings, fallbackCenter) {
       b._partRole = "face_mouth";
     } else {
       b._partRole = "face_feature";
+    }
+  }
+  let neckBaseY = null;
+  for (const nb of bindings) {
+    if (nb._partRole === "neck" && nb.bbox && nb.bbox.height > 0) {
+      const baseY = nb.bbox.y + nb.bbox.height;
+      if (neckBaseY === null || baseY > neckBaseY) neckBaseY = baseY;
+    }
+  }
+  if (neckBaseY !== null) {
+    for (const hb of bindings) {
+      if (!hb._isHeadRoot) continue;
+      hb._neckBaseY = neckBaseY;
+      const leverDist = Math.max(0, neckBaseY - hb.cy);
+      if (leverDist > 0) {
+        hb._neckLever = Math.min(leverDist * 0.9, headHeight * 0.7);
+      }
     }
   }
   return {
@@ -699,7 +719,7 @@ function compute25DPerspective(opts) {
       const alreadyBackTy = effPitch * Math.min(0, opts.distFactor || 0) * 1.6;
       extraTx += -sinDPhi * headRx * 0.18 - alreadyBackTx * blendAmt;
       extraTy += -sinDTheta * headRy * 0.14 - alreadyBackTy * blendAmt;
-      sx *= Math.max(0.88, 1 - (1 - cosDPhi) * 0.45);
+      sx *= Math.max(0.94, 1 - (1 - cosDPhi) * 0.22);
     } else if (role === "hair_front") {
       const df = Math.max(0, opts.distFactor || 0);
       const alreadyDistTx = effYaw * df * 2.2;
@@ -712,8 +732,8 @@ function compute25DPerspective(opts) {
       const minAddTy = headRy * 0.08 * sinDTheta;
       const remTy = targetTy - alreadyDistTy * blendAmt;
       extraTy += targetTy >= 0 ? Math.max(minAddTy, remTy) : Math.min(minAddTy, remTy);
-      sx *= Math.max(0.82, 1 - (1 - cosDPhi) * 1.15);
-      sy *= Math.max(0.86, 1 - (1 - cosDTheta) * 0.85);
+      sx *= Math.max(0.92, 1 - (1 - cosDPhi) * 0.55);
+      sy *= Math.max(0.9, 1 - (1 - cosDTheta) * 0.55);
       skewY += -sinYaw * sinPitch * 1.8 * amt;
     } else if (role === "side_hair") {
       const df = Math.max(0, opts.distFactor || 0);
@@ -724,7 +744,7 @@ function compute25DPerspective(opts) {
       const targetTy = headRy * 0.24 * sinDTheta;
       extraTy += targetTy - alreadyDistTy * blendAmt;
       if (side * sinDPhi >= 0) {
-        sx *= Math.max(0.66, 1 - Math.abs(side * sinDPhi) * 1.05);
+        sx *= Math.max(0.9, 1 - Math.abs(side * sinDPhi) * 0.35);
       } else {
         sx *= Math.min(1.1, 1 + Math.abs(side * sinDPhi) * 0.28);
       }
@@ -762,7 +782,7 @@ function compute25DPerspective(opts) {
       const df = opts.distFactor !== void 0 ? Math.max(0, opts.distFactor) : 0;
       const alreadyDistTx = effYaw * df * 2.2;
       const alreadyDistTy = effPitch * df * 1.6;
-      const targetTx = headRx * 0.6 * sinDPhi;
+      const targetTx = headRx * 0.78 * sinDPhi;
       const minAddTx = sinYaw * (Math.max(0.08, df) * 8) * amt;
       const remTx = targetTx - alreadyDistTx * blendAmt;
       extraTx += targetTx >= 0 ? Math.max(minAddTx, remTx) : Math.min(minAddTx, remTx);
@@ -1034,7 +1054,7 @@ function stepSmoothedPose(state, target, dtSec, smoothingMult = 1) {
     state.deltaVol = 0;
     return { ...target };
   }
-  const poseOmega = 18 / mult;
+  const poseOmega = 30 / mult;
   const exprOmega = 28 / Math.sqrt(mult);
   const lipOmega = 48 / Math.pow(mult, 0.25);
   const prevYaw = state.values.headYaw ?? (target.headYaw || 0);
@@ -1123,6 +1143,8 @@ function isAccessoryVisible(acc, activeExpressions = {}) {
   let boundMouthFrownIsAuto = false;
   let boundFrownCx = 256;
   let boundFrownCy = 310;
+  let boundNeutralCx = 256;
+  let boundNeutralCy = 310;
   let boundMouthTongue = null;
   let boundTongueCx = 256;
   let boundTongueTopY = 315;
@@ -1166,6 +1188,7 @@ function isAccessoryVisible(acc, activeExpressions = {}) {
   };
   let animLoopStarted = false;
   let perspSkewOverride = {};
+  let noseFlipThresholdOverride;
   let perspPreviewUntil = 0;
   let perspPreviewStart = 0;
   function applySettingsOverride(settings, preview25D = false) {
@@ -1178,6 +1201,9 @@ function isAccessoryVisible(acc, activeExpressions = {}) {
     if (typeof t.perspectiveSkewAmount === "number" && !isNaN(t.perspectiveSkewAmount)) {
       perspSkewOverride.amount = t.perspectiveSkewAmount;
       latestParams.perspectiveSkewAmount = t.perspectiveSkewAmount;
+    }
+    if (typeof t.noseFlipThreshold === "number" && !isNaN(t.noseFlipThreshold)) {
+      noseFlipThresholdOverride = t.noseFlipThreshold;
     }
     if (typeof t.physicsEnabled === "boolean") {
       latestParams.physicsEnabled = t.physicsEnabled;
@@ -1468,6 +1494,20 @@ function isAccessoryVisible(acc, activeExpressions = {}) {
         openEl.style.display = prevOpenDisp;
         boundOpenCx = ob.x + ob.width / 2;
         boundOpenCy = ob.y + ob.height / 2;
+      } catch {
+      }
+    }
+    const neutralEl = boundMouthNeutral;
+    if (neutralEl) {
+      try {
+        const prevNeutralDisp = neutralEl.style.display;
+        neutralEl.style.display = "inline";
+        const nb = neutralEl.getBBox();
+        neutralEl.style.display = prevNeutralDisp;
+        if (nb && nb.width > 0) {
+          boundNeutralCx = nb.x + nb.width / 2;
+          boundNeutralCy = nb.y + nb.height / 2;
+        }
       } catch {
       }
     }
@@ -2748,22 +2788,41 @@ function isAccessoryVisible(acc, activeExpressions = {}) {
           tx = 0;
           ty = 0;
           rot = 0;
+          const bottomY = b.bbox && b.bbox.height > 0 ? b.bbox.y + b.bbox.height : b.cy;
+          const neckCx = b.bbox && b.bbox.width > 0 ? b.bbox.x + b.bbox.width / 2 : b.cx;
           const socketY = b._headSocketY || (b.bbox ? b.bbox.y + 24 : b.cy);
+          const neckSpan = Math.max(50, bottomY - socketY);
           const headRotRad = (headRootBinding._currentRot || 0) * Math.PI / 180;
-          const headSocketDx = (headRootBinding._currentTx || 0) - (socketY - headRootBinding.cy) * Math.sin(headRotRad);
-          let bodySocketDx = 0;
+          const cosR = Math.cos(headRotRad);
+          const sinR = Math.sin(headRotRad);
+          const hcx = headRootBinding.cx;
+          const hcy = headRootBinding.cy;
+          const htx = headRootBinding._currentTx || 0;
+          const hasLip = Boolean(boundMouthNeutral || boundMouthSmile || boundMouthOpen);
+          const lipX = hasLip ? boundMouthNeutral ? boundNeutralCx : boundFrownCx : hcx;
+          const lipY = hasLip ? boundMouthNeutral ? boundNeutralCy : boundFrownCy : hcy;
+          const lipRenderedX = hcx + (lipX - hcx) * cosR - (lipY - hcy) * sinR + htx;
+          let remDx = lipRenderedX - lipX;
           if (bodyRootBinding && bodyRootBinding.el && bodyRootBinding.el.contains(b.el)) {
             const bodyRotRad = (bodyRootBinding._currentRot || 0) * Math.PI / 180;
-            bodySocketDx = (bodyRootBinding._currentTx || 0) - (socketY - bodyRootBinding.cy) * Math.sin(bodyRotRad);
+            remDx -= (bodyRootBinding._currentTx || 0) - (socketY - bodyRootBinding.cy) * Math.sin(bodyRotRad);
           }
-          const remDx = headSocketDx * 0.92 - bodySocketDx;
-          const bottomY = b.bbox && b.bbox.height > 0 ? b.bbox.y + b.bbox.height : b.cy;
-          const neckSpan = Math.max(50, bottomY - socketY);
-          skewX += Math.max(-18, Math.min(18, -(Math.atan2(remDx, neckSpan) * 180 / Math.PI)));
+          skewX += Math.max(-25, Math.min(25, -(Math.atan2(remDx, neckSpan) * 180 / Math.PI)));
           scaleCy = bottomY;
           const headTy = headRootBinding._currentTy || 0;
           if (headTy < 0) {
             sy *= 1 + Math.min(0.16, -headTy / Math.max(80, b.bbox ? b.bbox.height : 120) * 0.7);
+          }
+        }
+        if (b._isNose && globalPerspAmount > 0) {
+          const flipThreshold = noseFlipThresholdOverride !== void 0 ? noseFlipThresholdOverride : 6;
+          if (headYaw > flipThreshold) {
+            b._noseFlipped = true;
+          } else if (headYaw < -flipThreshold) {
+            b._noseFlipped = false;
+          }
+          if (b._noseFlipped) {
+            sx = -sx;
           }
         }
         b._currentTx = tx;
@@ -2841,12 +2900,14 @@ function isAccessoryVisible(acc, activeExpressions = {}) {
         boundMouthNeutral.style.display = showNeutral ? "inline" : "none";
         const neutralRigBound = activeRigBindings.some((rb) => rb.el === boundMouthNeutral);
         const curNeutralTransform = neutralRigBound ? boundMouthNeutral.getAttribute("transform") || boundMouthNeutralBaseTransform : boundMouthNeutralBaseTransform;
-        if (showNeutral && (puckerVal > 0.06 || Math.abs(jawXVal) > 0.04 || frownVal > 0.15)) {
-          const sxN = 1 - puckerVal * 0.45;
-          const syN = 1 + puckerVal * 0.4;
+        if (showNeutral && (puckerVal > 0.08 || Math.abs(jawXVal) > 0.04 || frownVal > 0.15)) {
+          const puckerRamp = Math.max(0, Math.min(1, (puckerVal - 0.08) / 0.12));
+          const puckerEff = puckerVal * (puckerRamp * puckerRamp * (3 - 2 * puckerRamp));
+          const sxN = 1 - puckerEff * 0.45;
+          const syN = 1 + puckerEff * 0.4;
           const jx = jawXVal * 7;
           const fy = frownVal * 2.5;
-          const neutralPose = `translate(${jx.toFixed(2)}, ${fy.toFixed(2)}) translate(${boundFrownCx.toFixed(2)}, ${boundFrownCy.toFixed(2)}) scale(${sxN.toFixed(3)}, ${syN.toFixed(3)}) translate(${(-boundFrownCx).toFixed(2)}, ${(-boundFrownCy).toFixed(2)})`;
+          const neutralPose = `translate(${jx.toFixed(2)}, ${fy.toFixed(2)}) translate(${boundNeutralCx.toFixed(2)}, ${boundNeutralCy.toFixed(2)}) scale(${sxN.toFixed(3)}, ${syN.toFixed(3)}) translate(${(-boundNeutralCx).toFixed(2)}, ${(-boundNeutralCy).toFixed(2)})`;
           boundMouthNeutral.setAttribute(
             "transform",
             curNeutralTransform ? `${curNeutralTransform.trim()} ${neutralPose}` : neutralPose

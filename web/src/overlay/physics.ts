@@ -285,10 +285,11 @@ export function stepSmoothedPose(
     return { ...target };
   }
 
-  // Head/body pose uses omega = 18 rad/s (~55ms ease-in peak, ~140ms smooth ease-out settle, 0% overshoot).
+  // Head/body pose uses omega = 30 rad/s (~33ms ease-in peak, ~85ms settle, 0% overshoot) so
+  // fast head shakes are caught without visible lag while still interpolating 30 Hz webcam steps.
   // Facial expressions use omega = 28 rad/s for crisp yet cushioned gaze/brow/smile ease-in-out.
   // Lip-sync/visemes use omega = 48 rad/s so syllable transients stay frame-tight.
-  const poseOmega = 18.0 / mult;
+  const poseOmega = 30.0 / mult;
   const exprOmega = 28.0 / Math.sqrt(mult);
   const lipOmega = 48.0 / Math.pow(mult, 0.25);
 

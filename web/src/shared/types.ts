@@ -182,6 +182,7 @@ export interface TrackingSettings {
   enableSmile: boolean;
   smileThreshold: number;
   frownThreshold?: number;
+  puckerPuffThreshold?: number;
   yawMultiplier: number;
   pitchMultiplier: number;
   rollMultiplier: number;
@@ -201,5 +202,6 @@ export interface TrackingSettings {
   depthZoomAmount?: number;
   perspectiveSkewEnabled?: boolean;
   perspectiveSkewAmount?: number;
+  noseFlipThreshold?: number;
   calibration?: CalibrationProfile;
 }

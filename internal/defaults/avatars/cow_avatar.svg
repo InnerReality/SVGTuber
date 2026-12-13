@@ -100,7 +100,7 @@
       <path id="Mouth_Tongue" d="M382 470 C392 462 408 462 418 470 C412 482 388 482 382 470 Z" fill="#fb7185"/>
       </g>
       </g>
-      <g id="Cheeks_Group" data-name="Cheeks_Group [Show {when: isBlush}]" inkscape:label="Cheeks_Group [Show {when: isBlush}]">
+      <g id="Cheeks_Group" data-name="Cheeks_Group [Expression {name: blush}] [Fade {param: smile; from: 0.0; to: 0.85; duration: 350ms}]" inkscape:label="Cheeks_Group [Expression {name: blush}] [Fade {param: smile; from: 0.0; to: 0.85; duration: 350ms}]">
       <path id="Cheeks_Blush_Left" d="M235 398 C235 390.82 245.297 385 258 385 C270.703 385 281 390.82 281 398 C281 405.18 270.703 411 258 411 C245.297 411 235 405.18 235 398 Z" fill="#f472b6" opacity="0.45"/>
       <path id="Cheeks_Blush_Right" d="M519 398 C519 390.82 529.297 385 542 385 C554.703 385 565 390.82 565 398 C565 405.18 554.703 411 542 411 C529.297 411 519 405.18 519 398 Z" fill="#f472b6" opacity="0.45"/>
       </g>

@@ -8,16 +8,22 @@ import (
 	"github.com/mrpoundsign/SVGTuber/internal/config"
 )
 
+// faceLostHoldMs is the grace window (ms) during which the engine holds the last
+// known pose after the face is momentarily lost. This prevents visible flicker
+// when MediaPipe drops a frame or two, while still easing to neutral if the face
+// stays lost beyond the window.
+const faceLostHoldMs = 300.0
+
 // Engine orchestrates pose calibration, One-Euro filtering, and parameter extraction.
 type Engine struct {
-	mu           sync.RWMutex
-	calibrated   bool
-	neutralYaw   float64
-	neutralPitch float64
-	neutralRoll  float64
-	neutralX     float64
-	neutralY     float64
-	neutralZ     float64
+	mu               sync.RWMutex
+	calibrated       bool
+	neutralYaw       float64
+	neutralPitch     float64
+	neutralRoll      float64
+	neutralX         float64
+	neutralY         float64
+	neutralZ         float64
 	neutralSmile     float64
 	neutralMouth     float64
 	neutralBrowL     float64
@@ -39,9 +45,12 @@ type Engine struct {
 	glareAssist      bool
 	smileWeightL     float64
 	smileWeightR     float64
-	filter       *PoseFilter
-	lastRaw      FaceFrame
-	configMgr    *config.Manager
+	filter           *PoseFilter
+	lastRaw          FaceFrame
+	lastFrame        ParamFrame
+	hasLastFrame     bool
+	lastPresentTime  float64
+	configMgr        *config.Manager
 
 	// Blink synchronization & wink detection state
 	pendingCloseL    bool
@@ -135,7 +144,9 @@ func (e *Engine) Calibrate() {
 		e.neutralPucker = extractRawPucker(bs)
 		// Capture full composite raw frown (including 3D landmark geoFrown and lower-lip shrug/roll)
 		// with a safety margin so natural resting lip posture never triggers a frown.
-		rawNeutralFrown := extractRawFrown(bs, wL, wR, e.neutralSmile, e.neutralPucker)
+		// At calibration the pucker excess is 0 by definition, so the gate stays open and the
+		// resting shrug/roll is fully captured as the neutral floor.
+		rawNeutralFrown := extractRawFrown(bs, wL, wR, e.neutralSmile, 0)
 		if rawNeutralFrown > 0 {
 			e.neutralFrown = math.Min(0.75, rawNeutralFrown*1.12+0.02)
 		} else {
@@ -242,12 +253,12 @@ func FuseBlinkScore(blendshapeBlink, earBlink float64, hasEAR bool) float64 {
 }
 
 // FuseBlinkScoreWithSquint extends FuseBlinkScore with smile/cheek-squint disambiguation:
-// 1) When a big smile/laugh pushes the cheeks up (eyeSquint/cheekSquint >= 0.25 && smile >= 0.35),
-//    MediaPipe's 2D eyeBlink texture blendshape often spikes even though the eyelids are open.
-//    When 3D landmark EAR confirms the eye is open (earBlink < blendshapeBlink - 0.08), we weight
-//    geometric EAR higher to prevent false smile-induced blinks behind glasses.
-// 2) Conversely, when NOT smiling (smile < 0.20), unilateral recruitment of eyeSquint/cheekSquint
-//    (orbicularis oculi) helps rescue solo winks compressed by lens glare.
+//  1. When a big smile/laugh pushes the cheeks up (eyeSquint/cheekSquint >= 0.25 && smile >= 0.35),
+//     MediaPipe's 2D eyeBlink texture blendshape often spikes even though the eyelids are open.
+//     When 3D landmark EAR confirms the eye is open (earBlink < blendshapeBlink - 0.08), we weight
+//     geometric EAR higher to prevent false smile-induced blinks behind glasses.
+//  2. Conversely, when NOT smiling (smile < 0.20), unilateral recruitment of eyeSquint/cheekSquint
+//     (orbicularis oculi) helps rescue solo winks compressed by lens glare.
 func FuseBlinkScoreWithSquint(blendshapeBlink, earBlink float64, hasEAR bool, eyeSquint, smile float64) float64 {
 	b := math.Max(0.0, math.Min(1.0, blendshapeBlink))
 	if !hasEAR {
@@ -286,7 +297,10 @@ func extractRawPucker(bs map[string]float64) float64 {
 	return math.Max(bs["mouthPucker"], bs["mouthFunnel"]*0.75)
 }
 
-func extractRawFrown(bs map[string]float64, wL, wR, rawSmile, rawPucker float64) float64 {
+// extractRawFrown computes the composite frown signal from ARKit blendshapes.
+// puckerExcess is the pucker ABOVE the calibrated neutral baseline (0 at rest), so
+// naturally full/pouty lips don't suppress the frown signal while actively puckering still does.
+func extractRawFrown(bs map[string]float64, wL, wR, rawSmile, puckerExcess float64) float64 {
 	if bs == nil {
 		return 0
 	}
@@ -295,7 +309,7 @@ func extractRawFrown(bs map[string]float64, wL, wR, rawSmile, rawPucker float64)
 	// MediaPipe's mouthFrownLeft/Right has a low raw ceiling (~0.15-0.30) on RGB webcams,
 	// whereas pouting/frowning strongly activates mouthShrugLower + mouthRollLower.
 	// Gate by non-smile, non-pucker, and closed/semi-closed jaw so speaking or smiling never triggers frown.
-	nonSmileGate := math.Max(0.0, 1.0-rawSmile*2.5) * math.Max(0.0, 1.0-rawPucker*1.8) * math.Max(0.0, 1.0-bs["jawOpen"]*2.2)
+	nonSmileGate := math.Max(0.0, 1.0-rawSmile*2.5) * math.Max(0.0, 1.0-puckerExcess*1.8) * math.Max(0.0, 1.0-bs["jawOpen"]*2.2)
 	shrugPout := (bs["mouthShrugLower"]*0.55 + bs["mouthRollLower"]*0.25) * nonSmileGate
 	combined := math.Max(bsFrown, math.Max(geoFrown*0.80, shrugPout))
 	return math.Max(0.0, math.Min(1.0, combined))
@@ -434,6 +448,9 @@ func (e *Engine) ResetCalibration() {
 	e.currentTiltRoll = 0
 	e.currentTiltPitch = 0
 	e.currentTiltYaw = 0
+	e.hasLastFrame = false
+	e.lastPresentTime = 0
+	e.lastFrame = ParamFrame{}
 	e.filter.Reset()
 	cm := e.configMgr
 	e.mu.Unlock()
@@ -631,6 +648,39 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 	filtVisemeE := e.filter.visemeE.Filter(rawVisemeE, tSec)
 	filtVisemeO := e.filter.visemeO.Filter(rawVisemeO, tSec)
 
+	// Hold the last known pose through brief detection dropouts so a single
+	// missed frame doesn't make the avatar snap to neutral and back (flicker).
+	if !raw.Present && e.hasLastFrame && raw.Timestamp >= e.lastPresentTime &&
+		raw.Timestamp-e.lastPresentTime <= faceLostHoldMs {
+		held := e.lastFrame
+		held.T = raw.Timestamp
+		held.Present = false
+		// Keep audio-reactive fields live so speech bounce/visemes don't stutter.
+		held.AudioVolume = audioVolume
+		held.AudioPitch = filtAudioPitch
+		held.Viseme = rawViseme
+		held.VisemeA = filtVisemeA
+		held.VisemeI = filtVisemeI
+		held.VisemeU = filtVisemeU
+		held.VisemeE = filtVisemeE
+		held.VisemeO = filtVisemeO
+		held.IsSpeaking = isSpeaking
+		held.IsShouting = isShouting
+		held.IsLaughing = isLaughing
+		held.Expressions = activeExprs
+		// Keep autonomous blink timers advancing during the hold so a brief
+		// dropout doesn't stall the natural blink cadence.
+		autoActive, autoBlink := e.computeAutoBlink(ts, raw.Timestamp)
+		if autoActive {
+			held.BlinkL = autoBlink
+			held.BlinkR = autoBlink
+			held.IsBlinkL = autoBlink >= 0.5
+			held.IsBlinkR = autoBlink >= 0.5
+			held.AutoBlink = true
+		}
+		return held
+	}
+
 	// Audio-driven mode without camera present
 	if !raw.Present && (mode == "audio" || (mode == "hybrid" && isSpeaking)) {
 		filtMouth := e.filter.mouthOpen.Filter(audioMouth, tSec)
@@ -652,42 +702,42 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 		e.pendingOpenR = false
 		e.inBilateralBlink = isAutoClosed
 		return ParamFrame{
-			Type:             "param_frame",
-			T:                raw.Timestamp,
-			Present:          false,
-			HeadYaw:          e.filter.yaw.Filter(tiltYaw, tSec),
-			HeadPitch:        e.filter.pitch.Filter(tiltPitch, tSec),
-			HeadRoll:         e.filter.roll.Filter(tiltRoll, tSec),
-			HeadX:            e.filter.x.Filter(0, tSec),
-			HeadY:            e.filter.y.Filter(-audioMouth*4.0, tSec), // subtle speech bob
-			HeadZ:            e.filter.z.Filter(0, tSec),
-			EyeX:             e.filter.eyeX.Filter(saccadeX, tSec),
-			EyeY:             e.filter.eyeY.Filter(saccadeY, tSec),
-			BlinkL:           filtBlinkL,
-			BlinkR:           filtBlinkR,
-			MouthOpen:        filtMouth,
-			Smile:            filtAudioSmile,
-			BrowUp:           e.filter.browUp.Filter(0, tSec),
-			BrowL:            e.filter.browL.Filter(0, tSec),
-			BrowR:            e.filter.browR.Filter(0, tSec),
-			MouthThreshold:   ts.MouthThreshold,
-			BlinkThreshold:   ts.BlinkThreshold,
-			BlinkThresholdL:  threshL,
-			BlinkThresholdR:  threshR,
-			BlinkSyncDelayMs: syncDelay,
-			WinkIsBlink:      ts.WinkIsBlink,
-			StabilizeBlink:   stabilizeBlink,
-			BlinkMaxHeadYaw:  maxYawDeg,
-			SmileThreshold:   ts.SmileThreshold,
-			FrownThreshold:   frownThresh,
-			AudioVolume:      audioVolume,
-			AudioPitch:       filtAudioPitch,
-			Viseme:           rawViseme,
-			VisemeA:          filtVisemeA,
-			VisemeI:          filtVisemeI,
-			VisemeU:          filtVisemeU,
-			VisemeE:          filtVisemeE,
-			VisemeO:          filtVisemeO,
+			Type:                   "param_frame",
+			T:                      raw.Timestamp,
+			Present:                false,
+			HeadYaw:                e.filter.yaw.Filter(tiltYaw, tSec),
+			HeadPitch:              e.filter.pitch.Filter(tiltPitch, tSec),
+			HeadRoll:               e.filter.roll.Filter(tiltRoll, tSec),
+			HeadX:                  e.filter.x.Filter(0, tSec),
+			HeadY:                  e.filter.y.Filter(-audioMouth*4.0, tSec), // subtle speech bob
+			HeadZ:                  e.filter.z.Filter(0, tSec),
+			EyeX:                   e.filter.eyeX.Filter(saccadeX, tSec),
+			EyeY:                   e.filter.eyeY.Filter(saccadeY, tSec),
+			BlinkL:                 filtBlinkL,
+			BlinkR:                 filtBlinkR,
+			MouthOpen:              filtMouth,
+			Smile:                  filtAudioSmile,
+			BrowUp:                 e.filter.browUp.Filter(0, tSec),
+			BrowL:                  e.filter.browL.Filter(0, tSec),
+			BrowR:                  e.filter.browR.Filter(0, tSec),
+			MouthThreshold:         ts.MouthThreshold,
+			BlinkThreshold:         ts.BlinkThreshold,
+			BlinkThresholdL:        threshL,
+			BlinkThresholdR:        threshR,
+			BlinkSyncDelayMs:       syncDelay,
+			WinkIsBlink:            ts.WinkIsBlink,
+			StabilizeBlink:         stabilizeBlink,
+			BlinkMaxHeadYaw:        maxYawDeg,
+			SmileThreshold:         ts.SmileThreshold,
+			FrownThreshold:         frownThresh,
+			AudioVolume:            audioVolume,
+			AudioPitch:             filtAudioPitch,
+			Viseme:                 rawViseme,
+			VisemeA:                filtVisemeA,
+			VisemeI:                filtVisemeI,
+			VisemeU:                filtVisemeU,
+			VisemeE:                filtVisemeE,
+			VisemeO:                filtVisemeO,
 			BounceAmount:           bounceAmount,
 			PoseSmoothing:          poseSmoothing,
 			PhysicsEnabled:         physicsEnabled,
@@ -696,14 +746,14 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 			PerspectiveSkewEnabled: ts.PerspectiveSkewEnabled,
 			PerspectiveSkewAmount:  ts.PerspectiveSkewAmount,
 			IsSpeaking:             isSpeaking,
-			IsShouting:       isShouting,
-			IsLaughing:       isLaughing,
-			IsBlinkL:         isAutoClosed,
-			IsBlinkR:         isAutoClosed,
-			AutoBlink:        autoActive,
-			IsMouthOpen:      filtMouth >= ts.MouthThreshold,
-			IsSmiling:        filtAudioSmile >= ts.SmileThreshold,
-			Expressions:      activeExprs,
+			IsShouting:             isShouting,
+			IsLaughing:             isLaughing,
+			IsBlinkL:               isAutoClosed,
+			IsBlinkR:               isAutoClosed,
+			AutoBlink:              autoActive,
+			IsMouthOpen:            filtMouth >= ts.MouthThreshold,
+			IsSmiling:              filtAudioSmile >= ts.SmileThreshold,
+			Expressions:            activeExprs,
 		}
 	}
 
@@ -724,35 +774,35 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 		e.pendingOpenR = false
 		e.inBilateralBlink = isAutoClosed
 		return ParamFrame{
-			Type:             "param_frame",
-			T:                raw.Timestamp,
-			Present:          false,
-			HeadYaw:          e.filter.yaw.Filter(tiltYaw, tSec),
-			HeadPitch:        e.filter.pitch.Filter(tiltPitch, tSec),
-			HeadRoll:         e.filter.roll.Filter(tiltRoll, tSec),
-			HeadX:            e.filter.x.Filter(0, tSec),
-			HeadY:            e.filter.y.Filter(0, tSec),
-			HeadZ:            e.filter.z.Filter(0, tSec),
-			EyeX:             e.filter.eyeX.Filter(saccadeX, tSec),
-			EyeY:             e.filter.eyeY.Filter(saccadeY, tSec),
-			BlinkL:           filtBlinkL,
-			BlinkR:           filtBlinkR,
-			MouthOpen:        filtMouth,
-			Smile:            filtSmile,
-			BrowUp:           e.filter.browUp.Filter(0, tSec),
-			BrowL:            e.filter.browL.Filter(0, tSec),
-			BrowR:            e.filter.browR.Filter(0, tSec),
-			MouthThreshold:   ts.MouthThreshold,
-			BlinkThreshold:   ts.BlinkThreshold,
-			BlinkThresholdL:  threshL,
-			BlinkThresholdR:  threshR,
-			BlinkSyncDelayMs: syncDelay,
-			WinkIsBlink:      ts.WinkIsBlink,
-			StabilizeBlink:   stabilizeBlink,
-			BlinkMaxHeadYaw:  maxYawDeg,
-			SmileThreshold:   ts.SmileThreshold,
-			FrownThreshold:   frownThresh,
-			AudioVolume:      audioVolume,
+			Type:                   "param_frame",
+			T:                      raw.Timestamp,
+			Present:                false,
+			HeadYaw:                e.filter.yaw.Filter(tiltYaw, tSec),
+			HeadPitch:              e.filter.pitch.Filter(tiltPitch, tSec),
+			HeadRoll:               e.filter.roll.Filter(tiltRoll, tSec),
+			HeadX:                  e.filter.x.Filter(0, tSec),
+			HeadY:                  e.filter.y.Filter(0, tSec),
+			HeadZ:                  e.filter.z.Filter(0, tSec),
+			EyeX:                   e.filter.eyeX.Filter(saccadeX, tSec),
+			EyeY:                   e.filter.eyeY.Filter(saccadeY, tSec),
+			BlinkL:                 filtBlinkL,
+			BlinkR:                 filtBlinkR,
+			MouthOpen:              filtMouth,
+			Smile:                  filtSmile,
+			BrowUp:                 e.filter.browUp.Filter(0, tSec),
+			BrowL:                  e.filter.browL.Filter(0, tSec),
+			BrowR:                  e.filter.browR.Filter(0, tSec),
+			MouthThreshold:         ts.MouthThreshold,
+			BlinkThreshold:         ts.BlinkThreshold,
+			BlinkThresholdL:        threshL,
+			BlinkThresholdR:        threshR,
+			BlinkSyncDelayMs:       syncDelay,
+			WinkIsBlink:            ts.WinkIsBlink,
+			StabilizeBlink:         stabilizeBlink,
+			BlinkMaxHeadYaw:        maxYawDeg,
+			SmileThreshold:         ts.SmileThreshold,
+			FrownThreshold:         frownThresh,
+			AudioVolume:            audioVolume,
 			BounceAmount:           bounceAmount,
 			PoseSmoothing:          poseSmoothing,
 			PhysicsEnabled:         physicsEnabled,
@@ -761,12 +811,12 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 			PerspectiveSkewEnabled: ts.PerspectiveSkewEnabled,
 			PerspectiveSkewAmount:  ts.PerspectiveSkewAmount,
 			IsSpeaking:             isSpeaking,
-			IsBlinkL:         isAutoClosed,
-			IsBlinkR:         isAutoClosed,
-			AutoBlink:        autoActive,
-			IsMouthOpen:      false,
-			IsSmiling:        false,
-			Expressions:      activeExprs,
+			IsBlinkL:               isAutoClosed,
+			IsBlinkR:               isAutoClosed,
+			AutoBlink:              autoActive,
+			IsMouthOpen:            false,
+			IsSmiling:              false,
+			Expressions:            activeExprs,
 		}
 	}
 
@@ -852,8 +902,13 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 		rawPucker := extractRawPucker(bs)
 		cheekPuff = math.Min(1.0, calibrateUnipolar(bs["cheekPuff"], e.neutralCheekPuff, e.calibrated)*1.8)
 		mouthPucker = calibrateUnipolar(rawPucker, e.neutralPucker, e.calibrated)
+		// Tare small resting fluctuations to zero so the mouth stays planted instead of
+		// drifting when MediaPipe reports a noisy non-zero pucker/puff at rest.
+		puckerPuffThreshold := ts.PuckerPuffThreshold
+		mouthPucker = ApplyGazeDeadzone(mouthPucker, puckerPuffThreshold)
+		cheekPuff = ApplyGazeDeadzone(cheekPuff, puckerPuffThreshold)
 		tongueOut = math.Max(0.0, math.Min(1.0, bs["tongueOut"]))
-		rawFrown := extractRawFrown(bs, wL, wR, rawSmile, rawPucker)
+		rawFrown := extractRawFrown(bs, wL, wR, rawSmile, math.Max(0.0, rawPucker-e.neutralPucker))
 		frownFloor := e.neutralFrown
 		if e.calibrated {
 			frownFloor = math.Min(0.85, e.neutralFrown+0.03)
@@ -880,9 +935,9 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 		}
 		browGain := ts.BrowGain
 		if browGain < 0 {
-			browGain = 1.5
+			browGain = 2.5
 		} else if browGain == 0 && ts.EyeGazeGain <= 0 {
-			browGain = 1.5
+			browGain = 2.5
 		}
 		browL = math.Max(-1.0, math.Min(1.0, rawBrowL*browGain))
 		browR = math.Max(-1.0, math.Min(1.0, rawBrowR*browGain))
@@ -981,52 +1036,52 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 	saccadeX, saccadeY := e.computeSaccade(ts, raw.Timestamp, true)
 	tiltYaw, tiltPitch, tiltRoll := e.computeTilt(ts, raw.Timestamp, tSec, true)
 
-	return ParamFrame{
-		Type:             "param_frame",
-		T:                raw.Timestamp,
-		Present:          true,
-		HeadYaw:          e.filter.yaw.Filter(yaw+tiltYaw, tSec),
-		HeadPitch:        e.filter.pitch.Filter(pitch+tiltPitch, tSec),
-		HeadRoll:         e.filter.roll.Filter(roll+tiltRoll, tSec),
-		HeadX:            e.filter.x.Filter(x, tSec),
-		HeadY:            e.filter.y.Filter(y, tSec),
-		HeadZ:            e.filter.z.Filter(z, tSec),
-		EyeX:             e.filter.eyeX.Filter(eyeX+saccadeX, tSec),
-		EyeY:             e.filter.eyeY.Filter(eyeY+saccadeY, tSec),
-		BlinkL:           filtBlinkL,
-		BlinkR:           filtBlinkR,
-		MouthOpen:        filtMouth,
-		Smile:            filtSmile,
-		BrowUp:           e.filter.browUp.Filter(browUp, tSec),
-		BrowL:            e.filter.browL.Filter(browL, tSec),
-		BrowR:            e.filter.browR.Filter(browR, tSec),
-		CheekPuff:        filtCheekPuff,
-		MouthPucker:      filtMouthPucker,
-		TongueOut:        filtTongueOut,
-		Frown:            filtFrown,
-		JawX:             filtJawX,
-		NoseSneer:        filtNoseSneer,
-		EyeSquintL:       filtSquintL,
-		EyeSquintR:       filtSquintR,
-		EyeSquint:        filtSquint,
-		MouthThreshold:   ts.MouthThreshold,
-		BlinkThreshold:   ts.BlinkThreshold,
-		BlinkThresholdL:  threshL,
-		BlinkThresholdR:  threshR,
-		BlinkSyncDelayMs: syncDelay,
-		WinkIsBlink:      ts.WinkIsBlink,
-		StabilizeBlink:   stabilizeBlink,
-		BlinkMaxHeadYaw:  maxYawDeg,
-		SmileThreshold:   ts.SmileThreshold,
-		FrownThreshold:   frownThresh,
-		AudioVolume:      audioVolume,
-		AudioPitch:       filtAudioPitch,
-		Viseme:           rawViseme,
-		VisemeA:          filtVisemeA,
-		VisemeI:          filtVisemeI,
-		VisemeU:          filtVisemeU,
-		VisemeE:          filtVisemeE,
-		VisemeO:          filtVisemeO,
+	frame := ParamFrame{
+		Type:                   "param_frame",
+		T:                      raw.Timestamp,
+		Present:                true,
+		HeadYaw:                e.filter.yaw.Filter(yaw+tiltYaw, tSec),
+		HeadPitch:              e.filter.pitch.Filter(pitch+tiltPitch, tSec),
+		HeadRoll:               e.filter.roll.Filter(roll+tiltRoll, tSec),
+		HeadX:                  e.filter.x.Filter(x, tSec),
+		HeadY:                  e.filter.y.Filter(y, tSec),
+		HeadZ:                  e.filter.z.Filter(z, tSec),
+		EyeX:                   e.filter.eyeX.Filter(eyeX+saccadeX, tSec),
+		EyeY:                   e.filter.eyeY.Filter(eyeY+saccadeY, tSec),
+		BlinkL:                 filtBlinkL,
+		BlinkR:                 filtBlinkR,
+		MouthOpen:              filtMouth,
+		Smile:                  filtSmile,
+		BrowUp:                 e.filter.browUp.Filter(browUp, tSec),
+		BrowL:                  e.filter.browL.Filter(browL, tSec),
+		BrowR:                  e.filter.browR.Filter(browR, tSec),
+		CheekPuff:              filtCheekPuff,
+		MouthPucker:            filtMouthPucker,
+		TongueOut:              filtTongueOut,
+		Frown:                  filtFrown,
+		JawX:                   filtJawX,
+		NoseSneer:              filtNoseSneer,
+		EyeSquintL:             filtSquintL,
+		EyeSquintR:             filtSquintR,
+		EyeSquint:              filtSquint,
+		MouthThreshold:         ts.MouthThreshold,
+		BlinkThreshold:         ts.BlinkThreshold,
+		BlinkThresholdL:        threshL,
+		BlinkThresholdR:        threshR,
+		BlinkSyncDelayMs:       syncDelay,
+		WinkIsBlink:            ts.WinkIsBlink,
+		StabilizeBlink:         stabilizeBlink,
+		BlinkMaxHeadYaw:        maxYawDeg,
+		SmileThreshold:         ts.SmileThreshold,
+		FrownThreshold:         frownThresh,
+		AudioVolume:            audioVolume,
+		AudioPitch:             filtAudioPitch,
+		Viseme:                 rawViseme,
+		VisemeA:                filtVisemeA,
+		VisemeI:                filtVisemeI,
+		VisemeU:                filtVisemeU,
+		VisemeE:                filtVisemeE,
+		VisemeO:                filtVisemeO,
 		BounceAmount:           bounceAmount,
 		PoseSmoothing:          poseSmoothing,
 		PhysicsEnabled:         physicsEnabled,
@@ -1035,21 +1090,25 @@ func (e *Engine) Process(raw FaceFrame) ParamFrame {
 		PerspectiveSkewEnabled: ts.PerspectiveSkewEnabled,
 		PerspectiveSkewAmount:  ts.PerspectiveSkewAmount,
 		IsSpeaking:             isSpeaking,
-		IsShouting:       isShouting,
-		IsLaughing:       isLaughing,
-		IsBlinkL:         isBlinkL,
-		IsBlinkR:         isBlinkR,
-		AutoBlink:        false,
-		IsMouthOpen:      filtMouth >= ts.MouthThreshold,
-		IsSmiling:        filtSmile >= ts.SmileThreshold,
-		IsCheekPuff:      filtCheekPuff >= 0.35,
-		IsMouthPucker:    filtMouthPucker >= 0.35,
-		IsTongueOut:      filtTongueOut >= 0.35,
-		IsFrowning:       filtFrown >= frownThresh,
-		IsSneering:       filtNoseSneer >= 0.35,
-		Expressions:      activeExprs,
-		Raw:              raw.Blendshapes,
+		IsShouting:             isShouting,
+		IsLaughing:             isLaughing,
+		IsBlinkL:               isBlinkL,
+		IsBlinkR:               isBlinkR,
+		AutoBlink:              false,
+		IsMouthOpen:            filtMouth >= ts.MouthThreshold,
+		IsSmiling:              filtSmile >= ts.SmileThreshold,
+		IsCheekPuff:            filtCheekPuff >= 0.35,
+		IsMouthPucker:          filtMouthPucker >= 0.35,
+		IsTongueOut:            filtTongueOut >= 0.35,
+		IsFrowning:             filtFrown >= frownThresh,
+		IsSneering:             filtNoseSneer >= 0.35,
+		Expressions:            activeExprs,
+		Raw:                    raw.Blendshapes,
 	}
+	e.lastPresentTime = raw.Timestamp
+	e.lastFrame = frame
+	e.hasLastFrame = true
+	return frame
 }
 
 // StabilizeBlink stabilizes left and right eyelid closure values [0.0=open, 1.0=closed],

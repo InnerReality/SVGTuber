@@ -176,7 +176,7 @@
       <path id="Mouth_Tongue" d="M382 370 L392 370 L392 390 L382 390 Z M408 370 L418 370 L418 390 L408 390 Z" fill="#e0f2fe"/>
       </g>
       </g>
-      <g id="Cheeks_Group" data-name="Cheeks_Group [Show {when: isBlush}]" inkscape:label="Cheeks_Group [Show {when: isBlush}]">
+      <g id="Cheeks_Group" data-name="Cheeks_Group [Expression {name: blush}] [Fade {param: smile; from: 0.0; to: 0.85; duration: 350ms}]" inkscape:label="Cheeks_Group [Expression {name: blush}] [Fade {param: smile; from: 0.0; to: 0.85; duration: 350ms}]">
       <path id="Cheeks_Blush_Left" d="M238 358 L270 358 L264 374 L232 374 Z" fill="#f43f5e" opacity="0.75"/>
       <path id="Cheeks_Blush_Right" d="M530 358 L562 358 L568 374 L536 374 Z" fill="#f43f5e" opacity="0.75"/>
       </g>

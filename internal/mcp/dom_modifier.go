@@ -143,6 +143,13 @@ func InspectRig(svgPath string) (*CompactRigReport, error) {
 			if when, ok := d.Params["when"]; ok {
 				extractExpressionNames(when, exprSet)
 			}
+			if strings.EqualFold(d.Type, "expression") {
+				if name, ok := d.Params["name"]; ok {
+					if key := expressionKey(name); key != "" {
+						exprSet[key] = true
+					}
+				}
+			}
 		}
 
 		report.RiggedLayers = append(report.RiggedLayers, CompactLayerInfo{
@@ -355,37 +362,37 @@ func stripLeafDirectives(rawTag string, id string) string {
 
 func canonicalizeLeafID(id string) string {
 	exact := map[string]string{
-		"Left_Eye_White":   "Eye_Open_Left",
-		"Right_Eye_White":  "Eye_Open_Right",
-		"Left_Eyelid_Top":  "Eyelid_Top_Left",
-		"Right_Eyelid_Top": "Eyelid_Top_Right",
-		"Eyes_Closed":      "Eye_Closed_Left",
-		"Left_Eye_Closed":  "Eye_Closed_Left",
-		"Eyes_Closed_Right": "Eye_Closed_Right",
-		"Right_Eye_Closed": "Eye_Closed_Right",
-		"Left_Brow":        "Brow_Left",
-		"Right_Brow":       "Brow_Right",
-		"Bandanna_Collar":  "Collar",
-		"Bandanna_Trim":    "Collar_Trim",
-		"Bell":             "Chest_Accessory",
-		"Bell_Rim":         "Chest_Accessory_Rim",
-		"Bell_Clapper":     "Chest_Accessory_Clapper",
+		"Left_Eye_White":      "Eye_Open_Left",
+		"Right_Eye_White":     "Eye_Open_Right",
+		"Left_Eyelid_Top":     "Eyelid_Top_Left",
+		"Right_Eyelid_Top":    "Eyelid_Top_Right",
+		"Eyes_Closed":         "Eye_Closed_Left",
+		"Left_Eye_Closed":     "Eye_Closed_Left",
+		"Eyes_Closed_Right":   "Eye_Closed_Right",
+		"Right_Eye_Closed":    "Eye_Closed_Right",
+		"Left_Brow":           "Brow_Left",
+		"Right_Brow":          "Brow_Right",
+		"Bandanna_Collar":     "Collar",
+		"Bandanna_Trim":       "Collar_Trim",
+		"Bell":                "Chest_Accessory",
+		"Bell_Rim":            "Chest_Accessory_Rim",
+		"Bell_Clapper":        "Chest_Accessory_Clapper",
 		"Bell_Clapper_Center": "Chest_Core_Clapper",
-		"Left_Horn":        "Top_Accessory_Left",
-		"Right_Horn":       "Top_Accessory_Right",
-		"Left_Ear":         "Ear_Left",
-		"Right_Ear":        "Ear_Right",
-		"Ear_Tag":          "Ear_Left_Tag",
-		"Muzzle":           "Face_Center",
-		"Muzzle_Screen":    "Face_Center_Screen",
-		"Left_Nostril":     "Nostril_Left",
-		"Right_Nostril":    "Nostril_Right",
-		"Open_Tongue":      "Mouth_Tongue",
-		"Smile_Tongue":     "Mouth_Smile_Tongue",
-		"Hoof_Left":        "Hand_Left",
-		"Hoof_Right":       "Hand_Right",
-		"Forelock_Hair":    "Forelock",
-		"Head_Spot":        "Head_Spot_Right",
+		"Left_Horn":           "Top_Accessory_Left",
+		"Right_Horn":          "Top_Accessory_Right",
+		"Left_Ear":            "Ear_Left",
+		"Right_Ear":           "Ear_Right",
+		"Ear_Tag":             "Ear_Left_Tag",
+		"Muzzle":              "Face_Center",
+		"Muzzle_Screen":       "Face_Center_Screen",
+		"Left_Nostril":        "Nostril_Left",
+		"Right_Nostril":       "Nostril_Right",
+		"Open_Tongue":         "Mouth_Tongue",
+		"Smile_Tongue":        "Mouth_Smile_Tongue",
+		"Hoof_Left":           "Hand_Left",
+		"Hoof_Right":          "Hand_Right",
+		"Forelock_Hair":       "Forelock",
+		"Head_Spot":           "Head_Spot_Right",
 	}
 	if mapped, ok := exact[id]; ok {
 		return mapped
@@ -871,6 +878,16 @@ func updateOrAddAttribute(attrs string, attrName string, id string, directive st
 	}
 
 	return fmt.Sprintf(` %s="%s"%s`, attrName, newVal, attrs)
+}
+
+// expressionKey converts an Expression directive name (e.g. "blush") into the
+// condition key used in rig directives (e.g. "isBlush").
+func expressionKey(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	return "is" + strings.ToUpper(name[:1]) + name[1:]
 }
 
 func extractExpressionNames(whenExpr string, set map[string]bool) {

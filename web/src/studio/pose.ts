@@ -66,7 +66,10 @@ export function extractEulerAngles(
 
   // Tait-Bryan angles (YXZ order)
   const pitchRad = Math.asin(-Math.max(-0.92, Math.min(0.92, m12)));
-  const yawRad = Math.atan2(m02, safeM22);
+  // MediaPipe's transformation matrix reports yaw with the opposite sign to roll, which made
+  // the avatar turn the wrong way while tilting correctly. Negate yaw so both match the
+  // natural mirror view (turn right -> avatar turns right, tilt right -> avatar tilts right).
+  const yawRad = -Math.atan2(m02, safeM22);
   let rollRad = Math.atan2(m10, safeM11);
 
   const radToDeg = 180 / Math.PI;
